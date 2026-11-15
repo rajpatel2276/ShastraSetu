@@ -248,14 +248,56 @@
             }).catch(err => console.error("Failed to copy text: ", err));
         }
 
-        // Modal Controllers
-        function openModal(imgSrc) {
-            const modal = document.getElementById('imageModal');
+        let currentArtifacts = [];
+        let currentArtifactIndex = 0;
+
+        function updateModalSlide() {
+            const imgSrc = currentArtifacts[currentArtifactIndex];
+            if (!imgSrc) return;
+
             document.getElementById('modalImage').src = imgSrc;
+
+            const total = currentArtifacts.length;
+            const counter = document.getElementById('modalCounter');
+            const prevBtn = document.getElementById('modalPrevBtn');
+            const nextBtn = document.getElementById('modalNextBtn');
+
+            if (total > 1) {
+                counter.textContent = `${currentArtifactIndex + 1} / ${total}`;
+                counter.classList.remove('hidden');
+                prevBtn.classList.remove('hidden');
+                prevBtn.classList.add('flex');
+                nextBtn.classList.remove('hidden');
+                nextBtn.classList.add('flex');
+            } else {
+                counter.classList.add('hidden');
+                prevBtn.classList.add('hidden');
+                prevBtn.classList.remove('flex');
+                nextBtn.classList.add('hidden');
+                nextBtn.classList.remove('flex');
+            }
+        }
+
+        function openModal(indexOrSrc) {
+            if (typeof indexOrSrc === 'string') {
+                currentArtifacts = [indexOrSrc];
+                currentArtifactIndex = 0;
+            } else {
+                currentArtifactIndex = indexOrSrc;
+            }
+
+            updateModalSlide();
+
+            const modal = document.getElementById('imageModal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
-            // Slight delay to allow display:flex to apply before fading in
             setTimeout(() => modal.classList.remove('opacity-0'), 10);
+        }
+
+        function stepModal(delta) {
+            if (currentArtifacts.length <= 1) return;
+            currentArtifactIndex = (currentArtifactIndex + delta + currentArtifacts.length) % currentArtifacts.length;
+            updateModalSlide();
         }
 
         function closeModal() {
@@ -265,8 +307,16 @@
                 modal.classList.add('hidden');
                 modal.classList.remove('flex');
                 document.getElementById('modalImage').src = "";
-            }, 300); // Matches the duration-300 transition
+            }, 300);
         }
+
+        document.addEventListener('keydown', (e) => {
+            const modal = document.getElementById('imageModal');
+            if (modal.classList.contains('hidden')) return;
+            if (e.key === 'Escape') closeModal();
+            if (e.key === 'ArrowRight') stepModal(1);
+            if (e.key === 'ArrowLeft') stepModal(-1);
+        });
 
         async function submitClaim() {
             const claimInput = document.getElementById("claimInput");
@@ -382,15 +432,18 @@
                                         body: JSON.stringify({ full_text: data.full_text, metadata: data.metadata })
                                     }).then(res => res.json()).then(imgData => {
                                         if (imgData.image_context && imgData.image_context.length > 0) {
+                                            currentArtifacts = imgData.image_context;
                                             const gallery = document.getElementById("imageGallery");
                                             gallery.innerHTML = "";
-                                            imgData.image_context.forEach(img => {
-                                                // Added group hover and openModal onclick
+                                            imgData.image_context.forEach((img, idx) => {
                                                 gallery.innerHTML += `
-                                                    <div class="mt-2 p-1 bg-[#121214] border border-zinc-800/80 rounded-lg cursor-pointer group relative" onclick="openModal('${img}')">
+                                                    <div class="mt-2 p-1 bg-[#121214] border border-zinc-800/80 rounded-lg cursor-pointer group relative" onclick="openModal(${idx})">
                                                         <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity rounded">
                                                             <i class="fa-solid fa-expand text-white text-xl drop-shadow-md"></i>
                                                         </div>
+                                                        <span class="absolute bottom-2 right-2 px-1.5 py-0.5 text-[10px] font-tech bg-black/80 text-zinc-300 rounded border border-zinc-700/60">
+                                                            ${idx + 1}/${imgData.image_context.length}
+                                                        </span>
                                                         <img src="${img}" class="w-full rounded shadow-sm opacity-0 animate-slide-fade" onload="this.style.opacity=1">
                                                     </div>`;
                                             });
@@ -414,12 +467,30 @@
         }
     </script>
 
-    <!-- FULL SCREEN IMAGE MODAL -->
-    <div id="imageModal" class="fixed inset-0 z-[100] bg-[#09090b]/95 backdrop-blur-md hidden items-center justify-center p-4 transition-all opacity-0 duration-300" onclick="closeModal()">
-        <button class="absolute top-6 right-6 text-zinc-500 hover:text-white transition-colors bg-zinc-900/50 p-4 rounded-full border border-zinc-800" onclick="closeModal()">
-            <i class="fa-solid fa-xmark text-xl"></i>
+    <!-- Fullscreen Multi-Page Artifact Carousel Modal -->
+    <div id="imageModal" class="fixed inset-0 bg-black/90 backdrop-blur-sm z-50 hidden opacity-0 transition-opacity duration-300 items-center justify-center p-4" onclick="if(event.target === this) closeModal()">
+        <!-- Close Button -->
+        <button onclick="closeModal()" class="absolute top-6 right-6 text-zinc-400 hover:text-white bg-zinc-900/80 border border-zinc-700/70 rounded-full w-10 h-10 flex items-center justify-center transition-colors z-10">
+            <i class="fa-solid fa-xmark text-lg"></i>
         </button>
-        <img id="modalImage" src="" class="max-w-[90vw] max-h-[90vh] rounded-lg shadow-[0_0_50px_rgba(0,0,0,0.5)] border border-zinc-800" onclick="event.stopPropagation()">
+
+        <!-- Page Counter Badge -->
+        <div id="modalCounter" class="hidden absolute top-6 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700/80 font-tech text-xs text-indigo-300 tracking-wider z-10">
+            1 / 1
+        </div>
+
+        <!-- Previous Slide Button -->
+        <button id="modalPrevBtn" onclick="stepModal(-1)" class="hidden absolute left-6 text-zinc-300 hover:text-white bg-zinc-900/80 hover:bg-indigo-600/80 border border-zinc-700/70 rounded-full w-11 h-11 items-center justify-center transition-all z-10">
+            <i class="fa-solid fa-chevron-left"></i>
+        </button>
+
+        <!-- Highlighted PDF Page Image -->
+        <img id="modalImage" src="" class="max-h-[90vh] max-w-[85vw] rounded-lg shadow-2xl border border-zinc-800 object-contain">
+
+        <!-- Next Slide Button -->
+        <button id="modalNextBtn" onclick="stepModal(1)" class="hidden absolute right-6 text-zinc-300 hover:text-white bg-zinc-900/80 hover:bg-indigo-600/80 border border-zinc-700/70 rounded-full w-11 h-11 items-center justify-center transition-all z-10">
+            <i class="fa-solid fa-chevron-right"></i>
+        </button>
     </div>
 </body>
 </html>
