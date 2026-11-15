@@ -143,23 +143,26 @@ async def generate_artifact(request: ArtifactRequest):
     if not request.metadata:
         return {"status": "success", "image_context": []}
 
-    quotes = re.findall(r'"([^"]*)"', request.full_text)
-    citations = re.findall(r'\[([^\],\n]+\.pdf),\s*Page\s*(\d+)\]', request.full_text, re.IGNORECASE)
+    # Extract paired [filename.pdf, Page X]: "quote" occurrences
+    cited_pairs = re.findall(
+        r'\[([^\],\n]+\.pdf),\s*Page\s*(\d+)\]\s*:?\s*"([^"]*)"',
+        request.full_text,
+        re.IGNORECASE
+    )
+
     images = []
+    rendered_pages = set()
 
-    if quotes:
-        target_quote = quotes[0]
+    for idx, (cited_doc, cited_page, target_quote) in enumerate(cited_pairs):
+        cited_doc = cited_doc.strip()
+        cited_page = str(cited_page).strip()
+
         best_match = None
+        for meta in request.metadata:
+            if meta.get("doc_name") == cited_doc and str(meta.get("page")).strip() == cited_page:
+                best_match = meta
+                break
 
-        # 1. Primary match: exact [filename.pdf, Page X] cited by Gemini
-        if citations:
-            cited_doc, cited_page = citations[0][0].strip(), str(citations[0][1]).strip()
-            for meta in request.metadata:
-                if meta.get("doc_name") == cited_doc and str(meta.get("page")).strip() == cited_page:
-                    best_match = meta
-                    break
-
-        # 2. Fallback match: hyphen/whitespace-normalized substring
         if not best_match:
             norm_quote = re.sub(r'\s+', ' ', target_quote.replace('- ', '')).strip()[:25]
             for meta in request.metadata:
@@ -169,16 +172,22 @@ async def generate_artifact(request: ArtifactRequest):
                     break
 
         if best_match:
+            page_key = (best_match["source"], str(best_match["page"]))
+            if page_key in rendered_pages:
+                continue
+            rendered_pages.add(page_key)
+
             img_path = generate_highlighted_citation(
                 text_chunk=target_quote,
                 page_num=best_match["page"],
-                output_filename=f"citation_multidoc_{int(time.time())}.png",
+                output_filename=f"citation_{idx}_{int(time.time())}.png",
                 source_pdf=best_match["source"]
             )
             if img_path:
                 images.append(img_path)
 
     return {"status": "success", "image_context": images}
+
 @app.get("/", response_class=HTMLResponse)
 async def serve_ui():
     with open("index.html", "r") as f:
