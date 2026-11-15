@@ -1,7 +1,6 @@
 import os
 import time
 import base64
-import re
 import mimetypes
 import pymupdf
 import requests
@@ -13,7 +12,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# 1. Multimodal REST API Execution (With Automated Model Cascading & 404 Bypass)
+# 1. Multimodal REST API Execution (Used only when optional web-search grading is enabled)
 def call_gemini(prompt: str, image_paths: List[str] = None) -> str:
     api_key = os.getenv("GOOGLE_API_KEY")
     if not api_key:
@@ -27,7 +26,6 @@ def call_gemini(prompt: str, image_paths: List[str] = None) -> str:
                 mime_type, _ = mimetypes.guess_type(img_path)
                 with open(img_path, "rb") as f:
                     b64_data = base64.b64encode(f.read()).decode("utf-8")
-                
                 parts.append({
                     "inlineData": {
                         "mimeType": mime_type or "image/jpeg",
@@ -35,83 +33,61 @@ def call_gemini(prompt: str, image_paths: List[str] = None) -> str:
                     }
                 })
 
-    # SPEED OPTIMIZATION: Strict maxOutputTokens forces the model to finish quickly
     payload = {
         "contents": [{"parts": parts}],
         "generationConfig": {
-            "temperature": 0.2,
-            "maxOutputTokens": 400 
+            "temperature": 0.0,
+            "maxOutputTokens": 50
         }
     }
     headers = {"Content-Type": "application/json"}
     
-    # Priority cascade: Shifted 'lite' to primary for maximum speed during real-time UI inference
     models_to_try = [
-        "gemini-3.5-flash-lite",  # High-throughput, lowest latency primary
-        "gemini-3.8-flash",       # Standard flash fallback
-        "gemini-4-argon"          # Flagship reasoning fallback
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-4-argon"
     ]
     
     for model in models_to_try:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-        
-        # Try each model twice for standard 503 traffic spikes
-        for attempt in range(2):
+        for _ in range(2):
             try:
-                # SPEED OPTIMIZATION: Hard 15-second network timeout. If it hangs, it dies and cascades immediately.
                 response = requests.post(url, headers=headers, json=payload, timeout=15)
             except requests.exceptions.Timeout:
                 print(f"    [Timeout] {model} network request hung for >15s. Cascading...")
-                break # Breaks the retry loop, moves to the next model in models_to_try
+                break
             
             if response.status_code == 200:
                 return response.json()["candidates"][0]["content"]["parts"][0]["text"]
-                
             elif response.status_code == 503:
                 time.sleep(2)
                 continue
+            elif response.status_code in [429, 404]:
+                break
                 
-            elif response.status_code == 429:
-                print(f"    [Quota Exhausted] {model} daily limit reached. Cascading...")
-                break 
-                
-            elif response.status_code == 404:
-                print(f"    [Model Unavailable] {model} is not accessible on this endpoint. Cascading...")
-                break 
-                
-        # If it fails with a hard error that isn't quota, server load, or missing model, crash gracefully
         if 'response' in locals() and response.status_code not in [429, 503, 404]:
             raise Exception(f"API Error ({response.status_code}): {response.text}")
             
     raise Exception("Critical: All Google model fallbacks and daily quotas have been exhausted.")
 
 
-from typing import TypedDict, List
-
-# 2. Define Agent State Schema
+# 2. Define Complete Agent State Schema
 class AgentState(TypedDict):
     claim: str
+    allow_web_search: bool
     text_context: List[str]
+    web_context: List[str]
     retrieved_metadata: List[dict]
     image_context: List[str]
     needs_web_search: bool
+    final_prompt: str
     final_response: str
 
 
 def generate_highlighted_citation(text_chunk, page_num, output_filename, source_pdf):
     """Layout-aware citation renderer that safely validates source file paths."""
-    # Fallback safety: If source_pdf is missing or invalid, default to any available PDF in data/pdfs
     if not source_pdf or not os.path.exists(source_pdf):
-        pdf_dir = "data/pdfs"
-        if os.path.exists(pdf_dir):
-            available_pdfs = [os.path.join(pdf_dir, f) for f in os.listdir(pdf_dir) if f.endswith('.pdf')]
-            if available_pdfs:
-                source_pdf = available_pdfs[0] # Pick the first available active PDF as fallback
-            else:
-                print(f"⚠️ Error: No active PDFs found in {pdf_dir}.")
-                return None
-        else:
-            return None
+        return None
             
     try:
         doc = pymupdf.open(source_pdf)
@@ -170,30 +146,24 @@ def generate_highlighted_citation(text_chunk, page_num, output_filename, source_
     except Exception as e:
         print(f"⚠️ Citation Render Error: {e}")
         return None
-# 3. Define Workflow Nodes
 
+
+# 3. Define Workflow Nodes
 def retrieve_node(state: AgentState):
     """Retrieves top text chunks across all active documents in Qdrant with source tracking."""
-    # Set limit=3 to fetch exactly 3 chunks PER DOCUMENT using our iterative search logic
     text_hits = search_evidence(state["claim"], limit_per_doc=5, item_type="text")
     
     texts = []
     metadata = []
     
     print("\n--- 🔍 DEBUG: CONTEXT SENT TO LLM ---")
-    
     for hit in text_hits:
         chunk = hit.payload.get("content", "")
         page_num = hit.payload.get("page", "?")
         source_pdf = hit.payload.get("source_file", "")
-        
-        # Extract just the clean filename for the LLM to read easily
         doc_name = os.path.basename(source_pdf) if source_pdf else "Unknown Document"
         
-        # Print to your terminal so you can verify BOTH test1 and test2 are here
         print(f"Loaded chunk from: {doc_name} (Page {page_num})")
-        
-        # Inject document name and page into the context stream using the exact format the prompt expects
         texts.append(f"Source: [{doc_name}, Page {page_num}]\nContent: {chunk}\n")
         
         metadata.append({
@@ -202,54 +172,24 @@ def retrieve_node(state: AgentState):
             "chunk": chunk,
             "doc_name": doc_name
         })
-        
     print("--------------------------------------\n")
             
     return {
         "text_context": texts,
+        "web_context": [],
         "retrieved_metadata": metadata
     }
 
-def generate_verdict_node(state: AgentState):
-    claim = state["claim"]
-    context = "\n\n".join(state["text_context"])
-    metadata = state["retrieved_metadata"]
-    
-    prompt = f"""You are an elite, impartial RAG Validation Engine.
-Your task is to evaluate the CLAIM against the provided MULTI-DOCUMENT CONTEXT.
-
-CRITICAL INSTRUCTIONS:
-1. You MUST cross-reference evidence from different source files if they are present in the context (e.g., comparing [test1.pdf] with [test2.pdf]).
-2. Quote exactly from the text and cite the source using this exact format: [filename.pdf, Page X].
-3. Identify if the claim is SUPPORTED, REFUTED, or INCONCLUSIVE based strictly on the text.
-4. Output your response EXACTLY in this strict format:
-
-### SUPPORTING EVIDENCE
-- As stated in [filename.pdf, Page X]: "exact quote here"
-
-### REFUTING EVIDENCE
-- As stated in [filename.pdf, Page Y]: "exact quote here"
-
-### FINAL VERDICT
-[SUPPORTED/REFUTED/INCONCLUSIVE]. A concise 1-sentence synthesis comparing the findings across the documents.
-
-CLAIM: {claim}
-
-MULTI-DOCUMENT CONTEXT:
-{context}"""
-            
-    return {
-        "final_prompt": prompt, 
-        "retrieved_metadata": metadata,
-        "final_response": "STREAM_DELEGATED", 
-        "image_context": []
-    }
 
 def grade_evidence_node(state: AgentState):
+    """Evaluates if local PDF context is sufficient, ONLY when web search is explicitly permitted."""
+    if not state.get("allow_web_search", False):
+        return {"needs_web_search": False}
+
     claim = state["claim"]
-    context = "\n\n".join(state["text_context"])
+    context = "\n\n".join(state.get("text_context", []))
     
-    if not context.strip() and not state["image_context"]:
+    if not context.strip() and not state.get("image_context"):
         return {"needs_web_search": True}
 
     prompt = f"""You are a strict debate evidence evaluator.
@@ -266,7 +206,9 @@ Respond strictly with ONLY 'YES' or 'NO'."""
     
     return {"needs_web_search": needs_search}
 
+
 def web_search_node(state: AgentState):
+    """Fetches external web snippets into an isolated channel without polluting PDF citations."""
     claim = state["claim"]
     web_texts = []
     
@@ -274,18 +216,67 @@ def web_search_node(state: AgentState):
         with DDGS() as ddgs:
             results = list(ddgs.text(claim, max_results=3))
             for r in results:
-                web_texts.append(f"[Web Search] {r['body']}")
+                title = r.get("title", "Web Source")
+                web_texts.append(f"Source: [Web: {title}]\nContent: {r['body']}\n")
     except Exception as e:
-        web_texts.append(f"[Web Search Error] Could not retrieve live web results: {str(e)}")
+        print(f"⚠️ [WEB SEARCH WARNING] Skipped due to error: {e}")
     
-    updated_context = state["text_context"] + web_texts
-    return {"text_context": updated_context}
+    return {"web_context": web_texts}
+
+
+def generate_verdict_node(state: AgentState):
+    """Builds the deterministic prompt from isolated PDF and optional Web contexts."""
+    claim = state["claim"]
+    doc_context = "\n\n".join(state.get("text_context", []))
+    web_context = "\n\n".join(state.get("web_context", []))
+    
+    if not doc_context.strip():
+        doc_context = "No relevant evidence found in uploaded PDF documents."
+        
+    web_section = ""
+    if web_context.strip():
+        web_section = f"""
+### EXTERNAL WEB EVIDENCE (Cite strictly as [Web: Source Title], NEVER assign page numbers):
+{web_context}
+"""
+
+    prompt = f"""You are an elite, impartial RAG Validation Engine.
+Your task is to evaluate the CLAIM against the provided MULTI-DOCUMENT CONTEXT.
+
+CRITICAL INSTRUCTIONS:
+1. You MUST cross-reference evidence from different source files if they are present in the context (e.g., comparing [test1.pdf] with [test2.pdf]).
+2. Quote exactly from the text and cite PDF sources using this exact format: [filename.pdf, Page X]. Never invent filenames or page numbers.
+3. Identify if the claim is SUPPORTED, REFUTED, or INCONCLUSIVE based strictly on the provided context. If no context supports or refutes the claim, output INCONCLUSIVE.
+4. Output your response EXACTLY in this strict format:
+
+### SUPPORTING EVIDENCE
+- As stated in [filename.pdf, Page X]: "exact quote here" (or "- None found in the provided context.")
+
+### REFUTING EVIDENCE
+- As stated in [filename.pdf, Page Y]: "exact quote here" (or "- None found in the provided context.")
+
+### FINAL VERDICT
+[SUPPORTED/REFUTED/INCONCLUSIVE]. A concise 1-sentence synthesis comparing the findings across the documents.
+
+CLAIM: {claim}
+
+### UPLOADED DOCUMENT CONTEXT:
+{doc_context}
+{web_section}"""
+            
+    return {
+        "final_prompt": prompt, 
+        "final_response": "STREAM_DELEGATED", 
+        "image_context": []
+    }
+
 
 # 4. Conditional Routing Logic
 def decide_next_step(state: AgentState):
-    if state["needs_web_search"]:
+    if state.get("allow_web_search", False) and state.get("needs_web_search", False):
         return "web_search"
     return "generate_verdict"
+
 
 # 5. Build LangGraph Workflow Graph
 workflow = StateGraph(AgentState)
@@ -312,43 +303,21 @@ workflow.add_edge("generate_verdict", END)
 
 app = workflow.compile()
 
-if __name__ == "__main__":
-    test_claim = "Provide a graph or visual evidence showing how global surface temperature has changed since 1850."
-    
-    initial_state = {
-        "claim": test_claim,
-        "text_context": [],
-        "image_context": [],
-        "needs_web_search": False,
-        "final_response": ""
-    }
-    
-    print("\nExecuting Production Agent Graph with Quota Cascading...\n")
-    output = app.invoke(initial_state)
-    
-    print("\n================ FINAL DEBATE VERDICT ================\n")
-    print(output["final_response"])
-    if output["image_context"]:
-        print("\nReferenced Image Paths:", output["image_context"])
 
-
-
-# ... (Keep all your existing LangGraph setup, nodes, and app = workflow.compile() logic) ...
-
-def run_debate_agent(claim: str) -> dict:
+def run_debate_agent(claim: str, allow_web_search: bool = False) -> dict:
     """Entry point for the FastAPI backend to execute the LangGraph."""
     initial_state = {
         "claim": claim,
+        "allow_web_search": allow_web_search,
         "text_context": [],
+        "web_context": [],
+        "retrieved_metadata": [],
         "image_context": [],
         "needs_web_search": False,
+        "final_prompt": "",
         "final_response": ""
     }
-    
-    # Execute the graph
     output = app.invoke(initial_state)
-    
-    # Return structured data for the API response
     return {
         "verdict": output["final_response"],
         "retrieved_images": output["image_context"],

@@ -1,82 +1,120 @@
-import torch
-import concurrent.futures
 import os
-from transformers import CLIPProcessor, CLIPModel
+import warnings
+import concurrent.futures
+import onnxruntime as ort
+from transformers import CLIPProcessor
+from sentence_transformers import CrossEncoder
 from qdrant_client import QdrantClient
 from qdrant_client.models import Filter, FieldCondition, MatchValue
 
-# Initialize Models
-model_id = "openai/clip-vit-base-patch32"
-device = "cuda" if torch.cuda.is_available() else "cpu"
-processor = CLIPProcessor.from_pretrained(model_id)
-model = CLIPModel.from_pretrained(model_id).to(device)
+warnings.filterwarnings("ignore")
 
-# Initialize Qdrant
+# 1. Initialize ONNX Text Encoder on CPU (0 VRAM overhead, ~30ms latency)
+model_id = "openai/clip-vit-base-patch32"
+processor = CLIPProcessor.from_pretrained(model_id)
+ort_session = ort.InferenceSession(
+    "clip_text_optimized.onnx",
+    providers=["CPUExecutionProvider"]
+)
+
+# 2. Initialize Cross-Encoder Reranker on CPU
+reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2", max_length=512, device="cpu")
+
+# 3. Initialize Qdrant
 client = QdrantClient(path="./qdrant_data")
 collection_name = "debate_evidence"
 
-def embed_query(text):
-    """Uses the exact same proven extraction logic from ingest.py to guarantee 512 dimensions."""
-    inputs = processor(text=text, return_tensors="pt", padding=True, truncation=True)
-    inputs = {k: v.to(device) for k, v in inputs.items()} 
-    
-    with torch.no_grad():
-        outputs = model.get_text_features(**inputs)
-        
-    # The exact extraction sequence from ingest.py that successfully processed 118 vectors
-    if isinstance(outputs, torch.Tensor):
-        tensor = outputs
-    elif hasattr(outputs, "text_embeds") and outputs.text_embeds is not None:
-        tensor = outputs.text_embeds
-    elif hasattr(outputs, "pooler_output") and outputs.pooler_output is not None:
-        tensor = outputs.pooler_output
-    else:
-        tensor = outputs[0]
-        
-    vector = [float(x) for x in tensor.detach().cpu().flatten().tolist()]
-    
-    # Absolute safety net: if the tokenizer still tries to pass a sequence array (e.g. 3584 elements),
-    # slice exactly 512 to protect the Qdrant database.
+
+def embed_query(text: str) -> list[float]:
+    """Generates a 512-dim embedding using ONNX Runtime on CPU."""
+    onnx_inputs = processor(text=text, return_tensors="np", padding=True, truncation=True)
+    ort_inputs = {
+        "input_ids": onnx_inputs["input_ids"],
+        "attention_mask": onnx_inputs["attention_mask"]
+    }
+
+    onnx_vector = ort_session.run(None, ort_inputs)[0]
+    vector = [float(x) for x in onnx_vector.flatten().tolist()]
+
     if len(vector) > 512:
         vector = vector[:512]
-        
+
     return vector
 
-def search_evidence(query, limit_per_doc=5, item_type=None): 
-    """Pulls EXACTLY the top chunks from EACH active PDF in parallel."""
-    # CRITICAL SPEED WARNING: Ensure your embedding model (e.g., SentenceTransformer) 
-    # is initialized GLOBALLY at the top of this file, NOT inside this function.
+
+def search_evidence(query: str, limit_per_doc: int = 5, item_type=None):
+    """Two-Stage RAG: Broad parallel Qdrant search -> Deduplication -> Cross-Encoder reranking."""
     query_vector = embed_query(query)
-    
+    candidate_limit = max(limit_per_doc * 3, 15)
+
     pdf_dir = "data/pdfs"
     active_docs = []
     if os.path.exists(pdf_dir):
-        active_docs = [os.path.join(pdf_dir, f) for f in os.listdir(pdf_dir) if f.endswith('.pdf')]
-        
-    all_points = []
-    
-    if not active_docs:
-        response = client.query_points(
-            collection_name=collection_name, query=query_vector, limit=limit_per_doc * 2, with_payload=True
-        )
-        return response.points
+        active_docs = [os.path.join(pdf_dir, f) for f in os.listdir(pdf_dir) if f.endswith(".pdf")]
 
-    # SPEED OPTIMIZATION: Execute all Qdrant queries concurrently
-    def fetch_for_doc(doc_path):
-        doc_filter = Filter(must=[FieldCondition(key="source_file", match=MatchValue(value=doc_path))])
+    raw_points = []
+
+    if not active_docs:
         response = client.query_points(
             collection_name=collection_name,
             query=query_vector,
-            limit=limit_per_doc,
-            with_payload=True,
-            query_filter=doc_filter
+            limit=candidate_limit,
+            with_payload=True
         )
-        return response.points
+        raw_points = response.points
+    else:
+        def fetch_for_doc(doc_path):
+            doc_filter = Filter(must=[FieldCondition(key="source_file", match=MatchValue(value=doc_path))])
+            response = client.query_points(
+                collection_name=collection_name,
+                query=query_vector,
+                limit=candidate_limit,
+                with_payload=True,
+                query_filter=doc_filter
+            )
+            return response.points
 
-    # Fire all network requests simultaneously
-    with concurrent.futures.ThreadPoolExecutor() as executor:
-        results = executor.map(fetch_for_doc, active_docs)
-        for res in results:
-            all_points.extend(res)
-            
-    return all_points
+        with concurrent.futures.ThreadPoolExecutor() as executor:
+            for res in executor.map(fetch_for_doc, active_docs):
+                raw_points.extend(res)
+
+    if not raw_points:
+        return []
+
+    # Deduplicate identical chunks before reranking
+    seen_texts = set()
+    unique_points = []
+    for point in raw_points:
+        content = point.payload.get("content", "").strip()
+        if content and content not in seen_texts:
+            seen_texts.add(content)
+            unique_points.append(point)
+
+    if not unique_points:
+        return []
+
+   # Stage 2: Logical Cross-Encoder Reranking against payload["content"]
+    pairs = [[query, point.payload.get("content", "")] for point in unique_points]
+    scores = reranker.predict(pairs)
+
+    for score, point in zip(scores, unique_points):
+        point.score = float(score)
+
+    # Use a conservative floor (-9.5) since MS-MARCO raw logits vary by query length/phrasing
+    relevant_points = [p for p in unique_points if p.score > -9.5]
+    if not relevant_points:
+        return []
+
+    if not active_docs:
+        relevant_points.sort(key=lambda x: x.score, reverse=True)
+        return relevant_points[:limit_per_doc]
+
+    per_doc_cap = 3 if len(active_docs) <= 2 else max(2, limit_per_doc // len(active_docs))
+    balanced_points = []
+    for doc_path in active_docs:
+        doc_points = [p for p in relevant_points if p.payload.get("source_file") == doc_path]
+        doc_points.sort(key=lambda x: x.score, reverse=True)
+        balanced_points.extend(doc_points[:per_doc_cap])
+
+    balanced_points.sort(key=lambda x: x.score, reverse=True)
+    return balanced_points
