@@ -137,13 +137,29 @@ async def evaluate_claim(request: ClaimRequest):
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
+def prune_old_artifacts(image_dir: str = "data/images", max_files: int = 20):
+    """Prevents disk bloat by retaining only the most recent highlighted citation PNGs."""
+    if not os.path.exists(image_dir):
+        return
+    files = [
+        os.path.join(image_dir, f)
+        for f in os.listdir(image_dir)
+        if f.startswith("citation_") and f.endswith(".png")
+    ]
+    if len(files) > max_files:
+        files.sort(key=os.path.getmtime)
+        for old_file in files[:-max_files]:
+            try:
+                os.remove(old_file)
+            except OSError:
+                pass
+
 
 @app.post("/generate_artifact")
 async def generate_artifact(request: ArtifactRequest):
     if not request.metadata:
-        return {"status": "success", "image_context": []}
+        return {"status": "success", "image_context": [], "artifacts": []}
 
-    # Extract paired [filename.pdf, Page X]: "quote" occurrences
     cited_pairs = re.findall(
         r'\[([^\],\n]+\.pdf),\s*Page\s*(\d+)\]\s*:?\s*"([^"]*)"',
         request.full_text,
@@ -151,6 +167,7 @@ async def generate_artifact(request: ArtifactRequest):
     )
 
     images = []
+    artifacts = []
     rendered_pages = set()
 
     for idx, (cited_doc, cited_page, target_quote) in enumerate(cited_pairs):
@@ -185,8 +202,15 @@ async def generate_artifact(request: ArtifactRequest):
             )
             if img_path:
                 images.append(img_path)
+                artifacts.append({
+                    "url": img_path,
+                    "doc_name": best_match.get("doc_name", cited_doc),
+                    "page": str(best_match["page"])
+                })
 
-    return {"status": "success", "image_context": images}
+    prune_old_artifacts(max_files=20)
+    return {"status": "success", "image_context": images, "artifacts": artifacts}
+
 
 @app.get("/", response_class=HTMLResponse)
 async def serve_ui():

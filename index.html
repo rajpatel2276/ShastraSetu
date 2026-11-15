@@ -278,6 +278,28 @@
             }
         }
 
+        let artifactLookup = {}; // Maps "doc_name::page" -> slide index
+
+        function escapeHtml(str) {
+            const div = document.createElement("div");
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function linkifyCitations(el) {
+            const rawText = el.textContent || "";
+            const escaped = escapeHtml(rawText);
+            el.innerHTML = escaped.replace(
+                /\[([^\],\n]+\.pdf),\s*Page\s*(\d+)\]/gi,
+                (match, docName, pageNum) => {
+                    const key = `${docName.trim()}::${pageNum.trim()}`;
+                    const slideIdx = artifactLookup[key];
+                    if (slideIdx === undefined) return match;
+                    return `<button type="button" onclick="openModal(${slideIdx})" title="View highlighted PDF page" class="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded bg-indigo-500/20 hover:bg-indigo-500/40 text-indigo-300 border border-indigo-500/40 text-xs font-tech transition-colors cursor-pointer"><i class="fa-regular fa-file-pdf text-[10px]"></i>${docName.trim()}, p.${pageNum.trim()}</button>`;
+                }
+            );
+        }     
+
         function openModal(indexOrSrc) {
             if (typeof indexOrSrc === 'string') {
                 currentArtifacts = [indexOrSrc];
@@ -425,12 +447,18 @@
                                 if (data.type === 'complete') {
                                     document.querySelector('.animate-pulse').classList.remove('animate-pulse');
                                     
-                                    // Fetch the visual artifact
                                     fetch("/generate_artifact", {
                                         method: "POST",
                                         headers: { "Content-Type": "application/json" },
                                         body: JSON.stringify({ full_text: data.full_text, metadata: data.metadata })
                                     }).then(res => res.json()).then(imgData => {
+                                        artifactLookup = {};
+                                        if (imgData.artifacts) {
+                                            imgData.artifacts.forEach((art, idx) => {
+                                                artifactLookup[`${art.doc_name}::${art.page}`] = idx;
+                                            });
+                                        }
+
                                         if (imgData.image_context && imgData.image_context.length > 0) {
                                             currentArtifacts = imgData.image_context;
                                             const gallery = document.getElementById("imageGallery");
@@ -447,6 +475,11 @@
                                                         <img src="${img}" class="w-full rounded shadow-sm opacity-0 animate-slide-fade" onload="this.style.opacity=1">
                                                     </div>`;
                                             });
+
+                                            // Convert inline [doc.pdf, Page X] citations into clickable carousel triggers
+                                            linkifyCitations(supportEl);
+                                            linkifyCitations(refuteEl);
+                                            linkifyCitations(verdictEl);
                                         }
                                     });
                                 }
