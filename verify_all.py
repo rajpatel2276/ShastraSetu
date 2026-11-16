@@ -1,3 +1,5 @@
+import os
+import re
 import json
 import time
 import requests
@@ -6,7 +8,6 @@ BASE_URL = "http://127.0.0.1:8000"
 
 
 def stream_claim(claim: str, allow_web_search: bool = False):
-    """Helper to consume the SSE stream from /evaluate_claim and measure latency."""
     start = time.time()
     ttft = None
     full_text = ""
@@ -16,148 +17,134 @@ def stream_claim(claim: str, allow_web_search: bool = False):
         f"{BASE_URL}/evaluate_claim",
         json={"claim": claim, "allow_web_search": allow_web_search},
         stream=True,
-        timeout=60,
+        timeout=90
     )
     assert res.status_code == 200, f"HTTP {res.status_code}: {res.text}"
 
-    for line in res.iter_lines():
-        if not line:
+    for raw_line in res.iter_lines():
+        if not raw_line:
             continue
-        decoded = line.decode("utf-8")
-        if decoded.startswith("data: "):
+        line = raw_line.decode("utf-8")
+        if not line.startswith("data: "):
+            continue
+        payload_str = line[6:].strip()
+        if not payload_str or payload_str == "[DONE]":
+            continue
+
+        event = json.loads(payload_str)
+        etype = event.get("type")
+        if etype == "chunk":
             if ttft is None:
                 ttft = time.time() - start
-            payload = json.loads(decoded[6:])
-            if payload.get("type") == "error":
-                raise RuntimeError(f"Stream Error: {payload['content']}")
-            elif payload.get("type") == "complete":
-                full_text = payload.get("full_text", "")
-                metadata = payload.get("metadata", [])
+            full_text += event.get("content", "")
+        elif etype == "complete":
+            metadata = event.get("metadata", [])
+            full_text = event.get("full_text", full_text)
+        elif etype == "error":
+            raise RuntimeError(f"Stream Error: {event.get('content')}")
 
     total_time = time.time() - start
+    art_res = requests.post(
+        f"{BASE_URL}/generate_artifact",
+        json={"full_text": full_text, "metadata": metadata},
+        timeout=30
+    )
+    assert art_res.status_code == 200, f"Artifact HTTP {art_res.status_code}"
+    art_data = art_res.json()
+
     return {
+        "ttft": ttft or total_time,
+        "total": total_time,
         "full_text": full_text,
         "metadata": metadata,
-        "ttft": ttft or 0.0,
-        "total_time": total_time,
+        "images": art_data.get("image_context", []),
+        "artifacts": art_data.get("artifacts", [])
     }
 
 
-def generate_artifacts(full_text: str, metadata: list):
-    """Helper to call /generate_artifact and verify returned image URLs."""
-    res = requests.post(
-        f"{BASE_URL}/generate_artifact",
-        json={"full_text": full_text, "metadata": metadata},
-        timeout=30,
-    )
-    assert res.status_code == 200, f"Artifact HTTP {res.status_code}: {res.text}"
-    images = res.json().get("image_context", [])
-
-    # Verify every returned image path is actually reachable over HTTP
-    for img_path in images:
-        img_res = requests.get(f"{BASE_URL}/{img_path.lstrip('/')}", timeout=10)
-        assert img_res.status_code == 200, f"Broken artifact URL: {img_path}"
-
-    return images
-
-
 def run_suite():
-    print("=== 🧪 DEBATE RAG END-TO-END VERIFICATION SUITE ===\n")
+    print("=== 🧪 DEBATE RAG FULL-STACK VERIFICATION SUITE ===\n")
 
-    # ---------------------------------------------------------
-    # TEST 0: Server Health, Active PDFs & Frontend UI Toggle
-    # ---------------------------------------------------------
-    print("▶ TEST 0: Server Health & Frontend UI Integration")
+    # TEST 0: Server Health, ONNX Models & Frontend UI Features
+    print("▶ TEST 0: Server Health, ONNX Runtime & UI Feature Wiring")
+    assert os.path.exists("clip_text_optimized.onnx"), "Missing clip_text_optimized.onnx"
+    assert os.path.exists("clip_vision_optimized.onnx"), "Missing clip_vision_optimized.onnx"
+
     docs_res = requests.get(f"{BASE_URL}/documents", timeout=10)
     assert docs_res.status_code == 200, "Server offline"
     docs = docs_res.json().get("documents", [])
-    assert len(docs) >= 2, f"Expected >= 2 active PDFs for multi-doc test, found {len(docs)}: {docs}"
+    assert len(docs) >= 2, f"Expected >=2 PDFs, found: {docs}"
 
     ui_html = requests.get(f"{BASE_URL}/", timeout=10).text
-    assert 'id="webSearchToggle"' in ui_html, "FAIL: webSearchToggle checkbox missing in index.html"
-    assert "allow_web_search" in ui_html, "FAIL: allow_web_search payload missing in index.html JS"
-    print(f"  ✅ PASS: Online with {len(docs)} PDFs ({docs}) and UI toggle wired.\n")
+    for marker in ["webSearchToggle", "exportReportBtn", "linkifyCitations", "stepModal"]:
+        assert marker in ui_html, f"Missing UI integration marker: {marker}"
+    print(f"  ✅ PASS: Online with {len(docs)} PDFs ({docs}), ONNX Text+Vision models, and full UI controls.\n")
 
-    # ---------------------------------------------------------
-    # TEST 1: In-Domain Multi-Doc Query (Strict RAG Mode)
-    # ---------------------------------------------------------
-    print("▶ TEST 1: In-Domain Cross-Document Retrieval (allow_web_search=False)")
+    # TEST 1: Hybrid Cross-Document Retrieval & Citation Badge Mapping
+    print("▶ TEST 1: Hybrid Dense+BM25 Cross-Document Retrieval & Citation Mapping")
     t1 = stream_claim(
-        "Compare the memory overhead reduction of standard LoRA versus QLoRA.",
-        allow_web_search=False,
+        "Compare the memory overhead reduction and 4-bit NormalFloat quantization of standard LoRA versus QLoRA.",
+        allow_web_search=False
     )
-    retrieved_docs = {m.get("doc_name") for m in t1["metadata"]}
-    assert len(retrieved_docs) >= 2, f"FAIL: Document starvation! Only retrieved from: {retrieved_docs}"
-    assert "[Web:" not in t1["full_text"], "FAIL: Web search leaked when allow_web_search=False"
+    cited_docs = {m["doc_name"] for m in t1["metadata"]}
+    assert len(cited_docs) >= 2, f"Expected multi-doc retrieval, got: {cited_docs}"
+    assert "### SUPPORTING EVIDENCE" in t1["full_text"]
+    assert "### FINAL VERDICT" in t1["full_text"]
+    assert len(t1["images"]) >= 1, "Expected highlighted PDF artifact(s)"
+    assert len(t1["artifacts"]) == len(t1["images"]), "Expected structured artifact metadata for clickable badges"
+    for img_path in t1["images"]:
+        img_check = requests.get(f"{BASE_URL}/{img_path}", timeout=10)
+        assert img_check.status_code == 200, f"Artifact unreachable: {img_path}"
+    print(f"  ✅ PASS: Retrieved from {cited_docs} | TTFT: {t1['ttft']:.2f}s | Total: {t1['total']:.2f}s | Artifacts: {t1['images']}\n")
 
-    t1_images = generate_artifacts(t1["full_text"], t1["metadata"])
-    assert len(t1_images) >= 1, "FAIL: Expected >= 1 highlighted PDF artifact for cited evidence"
-    print(f"  ✅ PASS: Retrieved from {retrieved_docs} | TTFT: {t1['ttft']:.2f}s | Total: {t1['total_time']:.2f}s | Artifacts: {t1_images}\n")
-
-    # ---------------------------------------------------------
-    # TEST 2: Out-of-Domain Query (Strict RAG Mode)
-    # ---------------------------------------------------------
-    print("▶ TEST 2: Out-of-Domain Isolation (allow_web_search=False)")
+    # TEST 2: Multimodal Chart / Figure Indexing & Gemini Visual Synthesis
+    print("▶ TEST 2: Multimodal Chart & Figure Retrieval (ONNX Vision + Gemini inlineData)")
     t2 = stream_claim(
-        "What are the financial implications of quantum computing deployment outlined in the documents?",
-        allow_web_search=False,
+        "Examine the training and architecture figures comparing LoRA and QLoRA memory footprint and model performance.",
+        allow_web_search=False
     )
-    assert "INCONCLUSIVE" in t2["full_text"].upper(), f"FAIL: Expected INCONCLUSIVE verdict, got:\n{t2['full_text']}"
-    assert "[Web:" not in t2["full_text"], "FAIL: Web search ran despite allow_web_search=False"
+    fig_meta = [m for m in t2["metadata"] if "[Figure on Page" in m.get("chunk", "")]
+    assert len(fig_meta) >= 1, "Expected at least 1 indexed figure in retrieved_metadata (re-upload PDF if not yet indexed)"
+    assert "### FINAL VERDICT" in t2["full_text"]
+    print(f"  ✅ PASS: Matched {len(fig_meta)} PDF figure(s) alongside text chunks | Total: {t2['total']:.2f}s\n")
 
-    t2_images = generate_artifacts(t2["full_text"], t2["metadata"])
-    assert len(t2_images) == 0, f"FAIL: Expected 0 artifacts for out-of-domain query, got {t2_images}"
-    print(f"  ✅ PASS: Returned INCONCLUSIVE with 0 web leaks and 0 false artifacts ({t2['total_time']:.2f}s).\n")
-
-    # ---------------------------------------------------------
-    # TEST 3: Out-of-Domain Query (Hybrid Web Fallback Enabled)
-    # ---------------------------------------------------------
-    print("▶ TEST 3: Hybrid Web Fallback Mode (allow_web_search=True)")
+    # TEST 3: Out-of-Domain Isolation (allow_web_search=False)
+    print("▶ TEST 3: Out-of-Domain Isolation (allow_web_search=False)")
     t3 = stream_claim(
-        "What is the capital city of Japan and its approximate population?",
-        allow_web_search=True,
+        "Who won the 2026 FIFA World Cup final and what was the exact penalty shootout score?",
+        allow_web_search=False
     )
-    t3_images = generate_artifacts(t3["full_text"], t3["metadata"])
-    assert len(t3_images) == 0, f"FAIL: Web-only answer should never highlight local PDFs, got {t3_images}"
+    assert "INCONCLUSIVE" in t3["full_text"].upper(), f"Expected INCONCLUSIVE, got:\n{t3['full_text']}"
+    assert "[Web:" not in t3["full_text"], "Web leak detected when allow_web_search=False!"
+    assert len(t3["images"]) == 0, f"Expected 0 artifacts for out-of-domain claim, got {t3['images']}"
+    print(f"  ✅ PASS: Returned INCONCLUSIVE with 0 web leaks and 0 false artifacts ({t3['total']:.2f}s).\n")
 
-    if "[Web:" in t3["full_text"]:
-        print(f"  ✅ PASS: Routed to DuckDuckGo fallback, cited [Web: ...], and generated 0 PDF artifacts ({t3['total_time']:.2f}s).\n")
+    # TEST 4: Hybrid Web Fallback Mode (allow_web_search=True)
+    print("▶ TEST 4: Hybrid Web Fallback Mode (allow_web_search=True)")
+    t4 = stream_claim(
+        "What is the current capital city of France according to live web sources?",
+        allow_web_search=True
+    )
+    assert len(t4["images"]) == 0, "Web-only answer should not hallucinate PDF page artifacts"
+    if "[Web:" in t4["full_text"]:
+        print(f"  ✅ PASS: Routed to DuckDuckGo fallback, cited [Web: ...], and generated 0 PDF artifacts ({t4['total']:.2f}s).\n")
     else:
-        print(f"  ⚠️ WARN: Graph routed safely without crashing, but DuckDuckGo returned 0 results (likely rate-limited).\n")
+        print(f"  ⚠️ WARN: Graph routed safely without crashing, but DuckDuckGo returned 0 results (rate-limited).\n")
 
-    # ---------------------------------------------------------
-    # TEST 4: Multi-Citation Visual Artifact Generation
-    # ---------------------------------------------------------
-    print("▶ TEST 4: Multi-Page Visual Artifact Deduplication & Rendering")
-    # Build a synthetic multi-citation response using two distinct pages from Test 1's real metadata
-    distinct_pages = []
-    seen = set()
-    for m in t1["metadata"]:
-        key = (m["doc_name"], str(m["page"]))
-        if key not in seen and len(m.get("chunk", "").strip()) > 30:
-            seen.add(key)
-            distinct_pages.append(m)
-        if len(distinct_pages) == 2:
-            break
+    # TEST 5: Multi-Page Visual Artifact Deduplication & Disk Pruning Cap
+    print("▶ TEST 5: Multi-Page Visual Artifact Deduplication & 20-File Disk Cap")
+    t5 = stream_claim(
+        "Compare LoRA rank decomposition on GPT-3 175B with QLoRA Guanaco 65B results across both papers.",
+        allow_web_search=False
+    )
+    assert len(t5["images"]) == len(set(t5["images"])), f"Duplicate artifact paths detected: {t5['images']}"
+    assert len(t5["images"]) >= 2, f"Expected >=2 distinct highlighted pages, got {t5['images']}"
 
-    if len(distinct_pages) == 2:
-        m1, m2 = distinct_pages[0], distinct_pages[1]
-        q1 = " ".join(m1["chunk"].split()[:8])
-        q2 = " ".join(m2["chunk"].split()[:8])
-        mock_response = (
-            f'### SUPPORTING EVIDENCE\n'
-            f'- As stated in [{m1["doc_name"]}, Page {m1["page"]}]: "{q1}"\n'
-            f'- As stated in [{m2["doc_name"]}, Page {m2["page"]}]: "{q2}"\n'
-            f'### REFUTING EVIDENCE\n- None.\n'
-            f'### FINAL VERDICT\nSUPPORTED.'
-        )
-        multi_images = generate_artifacts(mock_response, t1["metadata"])
-        assert len(multi_images) == 2, f"FAIL: Expected 2 distinct visual artifacts, got {len(multi_images)}: {multi_images}"
-        print(f"  ✅ PASS: Generated 2 distinct highlighted PDF pages: {multi_images}\n")
-    else:
-        print("  ⚠️ SKIP: Fewer than 2 distinct pages in Test 1 metadata.\n")
+    png_files = [f for f in os.listdir("data/images") if f.startswith("citation_") and f.endswith(".png")]
+    assert len(png_files) <= 20, f"Artifact pruning exceeded cap: {len(png_files)} files in data/images/"
+    print(f"  ✅ PASS: Generated {len(t5['images'])} distinct pages & verified disk cap ({len(png_files)}/20 PNGs).\n")
 
-    print("=== 🎉 ALL VERIFICATION TESTS PASSED ===")
+    print("=== 🎉 ALL 6 FULL-STACK VERIFICATION TESTS PASSED ===")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ import re
 import math
 import warnings
 from collections import Counter
+from PIL import Image
 import onnxruntime as ort
 from transformers import CLIPProcessor
 from sentence_transformers import CrossEncoder
@@ -11,12 +12,18 @@ from qdrant_client.models import Filter, FieldCondition, MatchValue
 
 warnings.filterwarnings("ignore")
 
-# 1. Initialize ONNX Text Encoder on CPU (0 VRAM overhead, ~30ms latency)
+# 1. Initialize ONNX Text & Vision Encoders on CPU (0 VRAM overhead)
 model_id = "openai/clip-vit-base-patch32"
 processor = CLIPProcessor.from_pretrained(model_id)
 ort_session = ort.InferenceSession(
     "clip_text_optimized.onnx",
     providers=["CPUExecutionProvider"]
+)
+
+vision_ort_session = (
+    ort.InferenceSession("clip_vision_optimized.onnx", providers=["CPUExecutionProvider"])
+    if os.path.exists("clip_vision_optimized.onnx")
+    else None
 )
 
 # 2. Initialize Cross-Encoder Reranker on CPU
@@ -102,7 +109,7 @@ def _rrf_fuse(dense_points: list, lexical_points: list, k: int = 60) -> list:
 
 
 def embed_query(text: str) -> list[float]:
-    """Generates a 512-dim embedding using ONNX Runtime on CPU."""
+    """Generates a 512-dim text embedding using ONNX Runtime on CPU."""
     onnx_inputs = processor(text=text, return_tensors="np", padding=True, truncation=True)
     ort_inputs = {
         "input_ids": onnx_inputs["input_ids"],
@@ -111,15 +118,32 @@ def embed_query(text: str) -> list[float]:
 
     onnx_vector = ort_session.run(None, ort_inputs)[0]
     vector = [float(x) for x in onnx_vector.flatten().tolist()]
-
-    if len(vector) > 512:
-        vector = vector[:512]
-
-    return vector
+    return vector[:512]
 
 
-def search_evidence(query: str, limit_per_doc: int = 5, item_type=None):
-    """Three-Stage Hybrid RAG: Dense + Full-Chunk BM25 -> RRF Fusion -> Cross-Encoder Reranking."""
+def embed_image(image: Image.Image) -> list[float]:
+    """Generates a 512-dim L2-normalized visual embedding using ONNX Runtime on CPU."""
+    if vision_ort_session is None:
+        raise RuntimeError("clip_vision_optimized.onnx not found. Run export_vision_onnx.py first.")
+
+    rgb_image = image.convert("RGB")
+    onnx_inputs = processor(images=rgb_image, return_tensors="np")
+    onnx_vector = vision_ort_session.run(None, {"pixel_values": onnx_inputs["pixel_values"]})[0]
+    vector = [float(x) for x in onnx_vector.flatten().tolist()]
+    return vector[:512]
+
+
+def _build_filter(doc_path: str | None = None, item_type: str | None = None) -> Filter | None:
+    conditions = []
+    if doc_path:
+        conditions.append(FieldCondition(key="source_file", match=MatchValue(value=doc_path)))
+    if item_type:
+        conditions.append(FieldCondition(key="type", match=MatchValue(value=item_type)))
+    return Filter(must=conditions) if conditions else None
+
+
+def search_evidence(query: str, limit_per_doc: int = 5, item_type: str | None = None):
+    """Three-Stage Multimodal Hybrid RAG: Dense + Full-Chunk BM25 -> RRF Fusion -> Cross-Encoder Reranking."""
     if not client.collection_exists(collection_name):
         return []
 
@@ -134,20 +158,28 @@ def search_evidence(query: str, limit_per_doc: int = 5, item_type=None):
     fused_candidates = []
 
     if not active_docs:
+        base_filter = _build_filter(item_type=item_type)
         dense_res = client.query_points(
             collection_name=collection_name,
             query=query_vector,
             limit=candidate_limit,
-            with_payload=True
+            with_payload=True,
+            query_filter=base_filter
         ).points
-        all_records, _ = client.scroll(collection_name=collection_name, limit=500, with_payload=True, with_vectors=False)
+        all_records, _ = client.scroll(
+            collection_name=collection_name,
+            scroll_filter=base_filter,
+            limit=500,
+            with_payload=True,
+            with_vectors=False
+        )
         lexical_res = _bm25_rank_points(query, all_records)[:candidate_limit]
         fused_candidates = _rrf_fuse(dense_res, lexical_res)[:candidate_limit]
     else:
         for doc_path in active_docs:
-            doc_filter = Filter(must=[FieldCondition(key="source_file", match=MatchValue(value=doc_path))])
+            doc_filter = _build_filter(doc_path=doc_path, item_type=item_type)
 
-            # 1A. Dense ONNX CLIP search
+            # 1A. Dense ONNX CLIP search (matches both text chunks and embedded PDF figures)
             dense_pts = client.query_points(
                 collection_name=collection_name,
                 query=query_vector,
@@ -156,7 +188,7 @@ def search_evidence(query: str, limit_per_doc: int = 5, item_type=None):
                 query_filter=doc_filter
             ).points
 
-            # 1B. Full-chunk BM25 lexical search over all chunks in this PDF
+            # 1B. Full-chunk BM25 lexical search over all chunks & figure captions in this PDF
             doc_records, _ = client.scroll(
                 collection_name=collection_name,
                 scroll_filter=doc_filter,
@@ -188,11 +220,11 @@ def search_evidence(query: str, limit_per_doc: int = 5, item_type=None):
     pairs = [[query, _get_content(point)] for point in unique_points]
     scores = reranker.predict(pairs)
 
-    # Pair scores with points without mutating Pydantic Record objects (which lack .score)
+    min_score = -10.2 if item_type == "image" else -9.5
     scored_points = [
         (float(score), point)
         for score, point in zip(scores, unique_points)
-        if float(score) > -9.5
+        if float(score) > min_score
     ]
     if not scored_points:
         return []

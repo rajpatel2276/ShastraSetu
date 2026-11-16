@@ -2,9 +2,11 @@ import os
 import re
 import json
 import time
+import base64
 import shutil
 import asyncio
 import logging
+import mimetypes
 import requests
 from dotenv import load_dotenv
 from pydantic import BaseModel
@@ -21,6 +23,7 @@ load_dotenv()
 app = FastAPI(title="Debate RAG Engine")
 
 os.makedirs("data/images", exist_ok=True)
+os.makedirs("data/figures", exist_ok=True)
 app.mount("/data", StaticFiles(directory="data"), name="data")
 
 
@@ -40,12 +43,29 @@ class VerdictResponse(BaseModel):
     texts: list[str]
 
 
+def _build_gemini_parts(prompt: str, image_paths: list[str]) -> list[dict]:
+    """Builds multimodal REST parts combining text prompt and any retrieved PDF figures."""
+    parts = [{"text": prompt}]
+    for img_path in image_paths:
+        if img_path and os.path.exists(img_path):
+            mime_type, _ = mimetypes.guess_type(img_path)
+            with open(img_path, "rb") as f:
+                b64_data = base64.b64encode(f.read()).decode("utf-8")
+            parts.append({
+                "inlineData": {
+                    "mimeType": mime_type or "image/png",
+                    "data": b64_data
+                }
+            })
+    return parts
+
+
 @app.post("/evaluate_claim")
 async def evaluate_claim(request: ClaimRequest):
     server_start = time.time()
     print("\n=== 🔍 BACKEND PROFILING STARTED ===")
     print("⏳ [PROFILE] Executing LangGraph (Qdrant Retrieval)...")
-    
+
     initial_state = {
         "claim": request.claim,
         "allow_web_search": request.allow_web_search,
@@ -58,34 +78,36 @@ async def evaluate_claim(request: ClaimRequest):
         "final_response": ""
     }
     output_state = await asyncio.to_thread(debate_graph.invoke, initial_state)
-    
+
     langgraph_duration = time.time() - server_start
     print(f"✅ [PROFILE] LangGraph finished in {langgraph_duration:.2f} seconds.")
-    
+
     metadata = output_state.get("retrieved_metadata", [])
     prompt = output_state["final_prompt"]
+    retrieved_figures = output_state.get("image_context", [])
 
     def event_generator():
         try:
             print("⏳ [PROFILE] Initializing Gemini REST API stream...")
             api_key = os.getenv("GOOGLE_API_KEY")
-            
+
             if not api_key:
                 yield f"data: {json.dumps({'type': 'error', 'content': 'Critical Error: GOOGLE_API_KEY is missing.'})}\n\n"
                 return
-            
+
             url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse&key={api_key}"
+            parts = _build_gemini_parts(prompt, retrieved_figures)
             payload = {
-                "contents": [{"parts": [{"text": prompt}]}],
+                "contents": [{"parts": parts}],
                 "generationConfig": {
                     "temperature": 0.0
                 }
             }
-            
+
             llm_start = time.time()
             ttft_measured = False
             full_text = ""
-            
+
             with requests.post(url, headers={"Content-Type": "application/json"}, json=payload, stream=True, timeout=(10, 60)) as res:
                 if res.status_code != 200:
                     error_msg = f"Google API Error {res.status_code}: {res.text}"
@@ -100,29 +122,29 @@ async def evaluate_claim(request: ClaimRequest):
                             data_str = decoded[6:]
                             if data_str.strip() == "" or data_str == "[DONE]":
                                 continue
-                                
+
                             try:
                                 chunk_data = json.loads(data_str)
                                 candidates = chunk_data.get("candidates", [])
                                 if candidates:
-                                    parts = candidates[0].get("content", {}).get("parts", [])
-                                    if parts:
-                                        text_chunk = parts[0].get("text", "")
-                                        
+                                    res_parts = candidates[0].get("content", {}).get("parts", [])
+                                    if res_parts:
+                                        text_chunk = res_parts[0].get("text", "")
+
                                         if not ttft_measured:
                                             ttft = time.time() - llm_start
                                             print(f"✅ [PROFILE] Gemini REST TTFT (Time to First Token): {ttft:.2f} seconds.")
                                             ttft_measured = True
-                                            
+
                                         full_text += text_chunk
                                         yield f"data: {json.dumps({'type': 'chunk', 'content': text_chunk})}\n\n"
                             except Exception:
                                 pass
-                
+
                 total_llm = time.time() - llm_start
                 print(f"✅ [PROFILE] Total Stream Complete in {total_llm:.2f} seconds.\n")
                 yield f"data: {json.dumps({'type': 'complete', 'metadata': metadata, 'full_text': full_text})}\n\n"
-                
+
         except requests.exceptions.ConnectTimeout:
             error_msg = "Connect Timeout: Could not establish connection to Google servers within 10s."
             print(f"❌ [PROFILE] {error_msg}")
@@ -136,6 +158,7 @@ async def evaluate_claim(request: ClaimRequest):
             yield f"data: {json.dumps({'type': 'error', 'content': f'LLM Stream Error: {str(e)}'})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
 
 def prune_old_artifacts(image_dir: str = "data/images", max_files: int = 20):
     """Prevents disk bloat by retaining only the most recent highlighted citation PNGs."""
@@ -224,7 +247,7 @@ async def list_documents():
     pdf_dir = "data/pdfs"
     if not os.path.exists(pdf_dir):
         return {"documents": []}
-    
+
     files = [f for f in os.listdir(pdf_dir) if f.endswith('.pdf')]
     return {"documents": files}
 
@@ -234,12 +257,12 @@ async def upload_pdf(file: UploadFile = File(...)):
     """Receives a PDF, saves it temporarily, and runs the vector embedding pipeline."""
     if not file.filename.endswith('.pdf'):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
-        
+
     temp_path = f"temp_{file.filename}"
     try:
         with open(temp_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
-            
+
         vectors_created = ingest_pdf(temp_path, original_filename=file.filename)
         return {"status": "success", "vectors": vectors_created}
     except Exception as e:
@@ -252,12 +275,12 @@ async def upload_pdf(file: UploadFile = File(...)):
 
 @app.delete("/documents/{filename}")
 async def delete_document(filename: str):
-    """Manually deletes a specific PDF from disk and purges its vectors from Qdrant."""
+    """Manually deletes a specific PDF from disk and purges its vectors and extracted figures."""
     file_path = os.path.join("data/pdfs", filename)
-    
+
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="File not found.")
-        
+
     try:
         os.remove(file_path)
         client.delete(
@@ -273,7 +296,18 @@ async def delete_document(filename: str):
                 )
             )
         )
-        print(f"🗑️ Successfully deleted {filename} and purged its vectors.")
+
+        # Clean up extracted figures associated with this PDF
+        stem = os.path.splitext(filename)[0]
+        if os.path.exists("data/figures"):
+            for fig_file in os.listdir("data/figures"):
+                if fig_file.startswith(f"{stem}_p") and fig_file.endswith(".png"):
+                    try:
+                        os.remove(os.path.join("data/figures", fig_file))
+                    except OSError:
+                        pass
+
+        print(f"🗑️ Successfully deleted {filename} and purged its vectors & figures.")
         return {"status": "success", "message": f"Deleted {filename}"}
     except Exception as e:
         print(f"⚠️ Delete Error: {str(e)}")
