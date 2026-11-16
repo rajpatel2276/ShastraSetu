@@ -1,10 +1,22 @@
 import os
-import re
 import json
 import time
 import requests
 
 BASE_URL = "http://127.0.0.1:8000"
+
+
+def wait_for_server(timeout: int = 30):
+    """Waits until Uvicorn finishes loading ONNX & Cross-Encoder models."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            res = requests.get(f"{BASE_URL}/documents", timeout=2)
+            if res.status_code == 200:
+                return res
+        except requests.exceptions.RequestException:
+            time.sleep(1)
+    raise RuntimeError(f"Server at {BASE_URL} did not become ready within {timeout}s.")
 
 
 def stream_claim(claim: str, allow_web_search: bool = False):
@@ -70,8 +82,7 @@ def run_suite():
     assert os.path.exists("clip_text_optimized.onnx"), "Missing clip_text_optimized.onnx"
     assert os.path.exists("clip_vision_optimized.onnx"), "Missing clip_vision_optimized.onnx"
 
-    docs_res = requests.get(f"{BASE_URL}/documents", timeout=10)
-    assert docs_res.status_code == 200, "Server offline"
+    docs_res = wait_for_server(timeout=30)
     docs = docs_res.json().get("documents", [])
     assert len(docs) >= 2, f"Expected >=2 PDFs, found: {docs}"
 
@@ -97,7 +108,7 @@ def run_suite():
         assert img_check.status_code == 200, f"Artifact unreachable: {img_path}"
     print(f"  ✅ PASS: Retrieved from {cited_docs} | TTFT: {t1['ttft']:.2f}s | Total: {t1['total']:.2f}s | Artifacts: {t1['images']}\n")
 
-    # TEST 2: Multimodal Chart / Figure Indexing & Gemini Visual Synthesis
+    # TEST 2: Multimodal Chart & Figure Retrieval (ONNX Vision + Gemini inlineData)
     print("▶ TEST 2: Multimodal Chart & Figure Retrieval (ONNX Vision + Gemini inlineData)")
     t2 = stream_claim(
         "Examine the training and architecture figures comparing LoRA and QLoRA memory footprint and model performance.",

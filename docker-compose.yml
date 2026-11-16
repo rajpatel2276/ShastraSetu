@@ -1,0 +1,15 @@
+services:
+  debate-rag:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: localhost/debate-rag:latest
+    container_name: debate_rag_engine
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./qdrant_data:/app/qdrant_data
+    restart: unless-stopped

@@ -1,49 +1,143 @@
-# Multimodal Debate RAG Engine
+# Debate RAG Engine
 
-A full-stack, vision-enabled Retrieval-Augmented Generation (RAG) agent designed to ingest complex PDF documents, orchestrate automated debates, and render verifiable verdicts based on text and graphical evidence. 
+A zero-VRAM, multimodal, multi-document claim verification and debate synthesis engine powered by **FastAPI**, **LangGraph**, **Qdrant**, **ONNX Runtime (CPU)**, and **Google Gemini**.
 
-Built as a final-year B.Tech project, this engine overcomes standard LLM context limitations by utilizing modality-isolated vector retrieval and autonomous agentic workflows.
+Designed to run completely on CPU (**0 MiB GPU VRAM**), the engine cross-references multiple uploaded PDFs, indexes both prose and embedded raster/vector figures, fuses semantic and lexical retrieval via Reciprocal Rank Fusion (RRF), and streams verifiable verdicts backed by highlighted PDF page artifacts.
 
-## 🚀 Features
+---
 
-*   **Multimodal PDF Ingestion:** Parses dense academic or corporate PDFs, extracting both textual chunks and structural diagrams/charts (filtering out graphical noise).
-*   **Page-Linked Modality Retrieval:** Circumvents CLIP's limitations with complex charts by dynamically linking extracted images to high-scoring text chunks based on document page proximity.
-*   **Agentic Orchestration (LangGraph):** Uses a graph-based workflow to retrieve evidence, self-grade the context, fall back to web search if necessary, and finally synthesize a verdict.
-*   **Automated Model Cascading:** Implements a robust API failover system that seamlessly switches between Gemini models (e.g., 3.8-flash, 3.5-flash-lite) to handle rate limits and quota exhaustion automatically.
-*   **Dual-Pane UI:** A modern, Node-free FastAPI HTML template featuring real-time drag-and-drop document ingestion, side-by-side debate contrast parsing, and a fullscreen image lightbox.
+## Core Capabilities
 
-## 🛠️ Tech Stack
+- **Zero-VRAM ONNX CPU Inference:** Both CLIP text (`clip_text_optimized.onnx`) and CLIP vision (`clip_vision_optimized.onnx`) encoders, alongside the `ms-marco-MiniLM-L-6-v2` Cross-Encoder reranker, run strictly on `CPUExecutionProvider` with **0 MiB GPU memory overhead**.
+- **Three-Stage Multimodal Hybrid Retrieval:**
+  1. **Dense + Lexical Search:** Combines 512-dim ONNX CLIP cosine similarity with a zero-dependency full-chunk **BM25Okapi** scorer (bypassing CLIP's 77-token truncation cutoff for exact metrics, hyperparameters, and acronyms).
+  2. **Reciprocal Rank Fusion (RRF):** Merges semantic and lexical rankings per document before reranking.
+  3. **Cross-Encoder Reranking & Balancing:** Scores full passages with `ms-marco-MiniLM-L-6-v2` and enforces balanced representation across all active PDFs.
+- **Raster & Vector PDF Figure Indexing:** Extracts embedded XObject bitmaps as well as vector-drawn LaTeX/Matplotlib figures via PyMuPDF, embeds them into the shared 512-dim CLIP space, and passes matched PNGs to Gemini via multimodal `inlineData`.
+- **Gated Hybrid Web Fallback:** Uses a LangGraph conditional router (`grade_evidence` $\rightarrow$ `web_search`) to query DuckDuckGo (`ddgs`) **only** when explicitly toggled on in the UI and local PDF evidence is insufficient—preventing web leaks during strict document verification.
+- **Interactive Visual Citation UI:**
+  - Real-time Server-Sent Events (SSE) streaming at `temperature=0.0`.
+  - Layout-aware PyMuPDF yellow highlight rendering of cited PDF pages with automatic 20-file disk pruning.
+  - Clickable inline `[filename.pdf, p.X]` badges linked to a fullscreen multi-page artifact carousel (`ArrowLeft` / `ArrowRight` / `Esc`).
+  - One-click **Export .MD** audit report download.
 
-*   **Backend:** FastAPI, Python
-*   **Orchestration:** LangGraph
-*   **Embeddings:** CLIP (OpenAI / HuggingFace)
-*   **Vector Database:** Qdrant (Local instance)
-*   **LLM Inference:** Google Gemini API (via REST)
-*   **Document Processing:** PyMuPDF, Langchain Text Splitters
-*   **Frontend:** HTML5, Tailwind CSS (via CDN)
+---
 
-## 🏗️ System Architecture
+## Architecture
 
-1.  **Ingestion (`ingest.py`):** Accepts a binary PDF stream, tears down the existing Qdrant collection, chunks text (800 char / 100 overlap), extracts valid images (>250px), embeds them via CLIP, and stores them in Qdrant.
-2.  **Retrieval (`retrieve.py`):** Queries Qdrant using separate text and image modality filters to guarantee the presence of visual evidence without bloating the search limit.
-3.  **Agent Workflow (`agent.py`):** A StateGraph that evaluates claims, checks context sufficiency, and formats the output into strict *Supporting*, *Refuting*, and *Final Verdict* components.
-4.  **API & UI (`main.py` & `index.html`):** FastAPI serves the inference endpoints and mounts the Tailwind-powered aesthetic interface.
+```text
+                        ┌─────────────────────────────────────────┐
+                        │           PDF Ingestion (CPU)           │
+                        │  PyMuPDF Text + Raster/Vector Figures   │
+                        │    └─► ONNX CLIP Text & Vision (512d)   │
+                        │         └─► Local Qdrant (Cosine)       │
+                        └────────────────────┬────────────────────┘
+                                             │
+┌────────────────────┐  ┌────────────────────▼────────────────────┐
+│  index.html (UI)   │  │     Three-Stage Hybrid Retrieval        │
+│  • Claim Input     ├─►│  1. ONNX CLIP Dense + Full-Chunk BM25   │
+│  • Web Toggle      │  │  2. Reciprocal Rank Fusion (RRF)        │
+│  • SSE Stream      │  │  3. Cross-Encoder Reranker + Doc Cap    │
+│  • Citation Badges │  └────────────────────┬────────────────────┘
+│  • Carousel Modal  │                       │
+│  • Export .MD      │  ┌────────────────────▼────────────────────┐
+└─────────▲──────────┘  │         LangGraph State Machine         │
+          │             │  retrieve ─► grade_evidence             │
+          │             │               ├─(if needed & allowed)─► web_search (DDGS)
+          │             │               └─► generate_verdict      │
+          │             └────────────────────┬────────────────────┘
+          │                                  │
+          │             ┌────────────────────▼────────────────────┐
+          └─────────────┤     FastAPI + Gemini REST Streaming     │
+                        │  • Multimodal parts (Text + Figure PNG) │
+                        │  • PyMuPDF Highlighted Page Artifacts   │
+                        └─────────────────────────────────────────┘
+```
 
-## 🚦 Local Setup
+---
 
-1. Clone the repository and navigate into the project directory.
-2. Create a virtual environment and install the dependencies:
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows use `venv\Scripts\activate`
-   pip install -r requirements.txt
-   ```
-3. Create a `.env` file in the root directory and add your Google Gemini API key:
-   ```text
-   GOOGLE_API_KEY=your_api_key_here
-   ```
-4. Start the application:
-   ```bash
-   uvicorn main:app --reload --port 8001
-   ```
-5. Open your browser and navigate to `http://127.0.0.1:8001/` to access the UI.
+## Project Structure
+
+```text
+debate_rag/
+├── main.py                    # FastAPI app, SSE streaming, artifact pruning, PDF CRUD
+├── agent.py                   # LangGraph workflow & PyMuPDF highlight citation renderer
+├── retrieve.py                # ONNX CPU encoders, BM25 + RRF fusion, Cross-Encoder reranker
+├── ingest.py                  # Semantic chunking & raster/vector figure extraction
+├── export_onnx.py             # Exports CLIP text encoder to ONNX (CPU)
+├── export_vision_onnx.py      # Exports CLIP vision encoder to ONNX (CPU)
+├── index.html                 # Dark-mode frontend UI with carousel & Markdown export
+├── verify_all.py              # End-to-end 6-test full-stack verification suite
+├── requirements.txt           # Python dependencies
+├── data/
+│   ├── pdfs/                  # Active uploaded PDFs
+│   ├── figures/               # Extracted raster & vector PDF figures
+│   └── images/                # Rendered highlighted citation pages (auto-pruned to 20)
+└── qdrant_data/               # Embedded local Qdrant vector storage
+```
+
+---
+
+## Quickstart
+
+### 1. Environment Setup
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+Create a `.env` file in the project root with your Gemini API key:
+
+```env
+GOOGLE_API_KEY=your_gemini_api_key_here
+```
+
+### 2. Export ONNX CPU Models (One-Time Setup)
+
+Generate both optimized ONNX encoders so runtime execution requires **0 MiB GPU VRAM**:
+
+```bash
+python export_onnx.py
+python export_vision_onnx.py
+```
+
+### 3. Start the Server
+
+```bash
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+Open `http://127.0.0.1:8000` in your browser, upload two or more PDFs via the sidebar, and submit a claim for cross-document evaluation.
+
+---
+
+## End-to-End Verification
+
+With the FastAPI server running and at least two PDFs ingested (`test1.pdf`, `test2.pdf`), run the full-stack verification suite:
+
+```bash
+python verify_all.py
+```
+
+The suite validates:
+- **Test 0:** Server health, ONNX model artifacts, and frontend UI bindings.
+- **Test 1:** Hybrid Dense + BM25 cross-document retrieval and citation badge mapping.
+- **Test 2:** Multimodal figure retrieval (`ONNX Vision` + `Gemini inlineData`).
+- **Test 3:** Strict out-of-domain isolation (`INCONCLUSIVE` with zero web leaks or false highlights).
+- **Test 4:** Gated DuckDuckGo web fallback routing when enabled.
+- **Test 5:** Multi-page artifact deduplication and 20-file disk pruning enforcement.
+
+---
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/` | Serves the single-page web interface (`index.html`). |
+| `POST` | `/evaluate_claim` | Runs LangGraph retrieval + grading and streams Gemini's verdict via SSE. |
+| `POST` | `/generate_artifact` | Renders highlighted PDF page PNGs for cited `[doc.pdf, Page X]` quotes. |
+| `GET` | `/documents` | Lists all active PDFs currently indexed in Qdrant. |
+| `POST` | `/upload_pdf` | Ingests a PDF into Qdrant (semantic text chunks + extracted figures). |
+| `DELETE` | `/documents/{filename}` | Deletes a PDF from disk and purges its vectors and extracted figures. |

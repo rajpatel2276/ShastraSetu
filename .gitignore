@@ -1,20 +1,20 @@
-# Environments
-venv/
-env/
-__pycache__/
-*.pyc
-*.pyo
-
-# Secrets
+# Secrets & Virtual Environments
 .env
+venv/
+.venv/
+__pycache__/
+*.py[cod]
 
-# Vector Database
+# Generated ONNX Binaries (built automatically in Dockerfile)
+*.onnx
+*.onnx.data
+
+# Runtime Persistent State & Temp Uploads
 qdrant_data/
-qdrant_storage/
+data/
+temp_*.pdf
 
-# Local Data & Artifacts
-data/texts.json
-data/pdfs/*
-!data/pdfs/.gitkeep
-data/images/*
-!data/images/.gitkeep
+# OS / Editor Artifacts
+.DS_Store
+.vscode/
+.idea/
