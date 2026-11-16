@@ -340,6 +340,38 @@
             if (e.key === 'ArrowLeft') stepModal(-1);
         });
 
+        let lastEvaluation = null;
+
+        function exportDebateReport() {
+            if (!lastEvaluation) return;
+
+            const { claim, allowWebSearch, fullText, artifacts, timestamp } = lastEvaluation;
+            const artifactSection = (artifacts && artifacts.length > 0)
+                ? "\n\n### VISUAL ARTIFACTS\n" + artifacts.map((a, i) => `- Slide ${i + 1}: \`${a.doc_name}\` (Page ${a.page}) -> \`${a.url}\``).join("\n")
+                : "";
+
+            const mdContent = [
+                `# Debate RAG Verification Report`,
+                `- **Timestamp:** ${timestamp}`,
+                `- **Mode:** ${allowWebSearch ? "Hybrid (Local PDFs + Web Fallback)" : "Strict Local PDF Verification"}`,
+                `- **Claim:** "${claim}"`,
+                `\n---\n`,
+                fullText.trim(),
+                artifactSection
+            ].join("\n");
+
+            const blob = new Blob([mdContent], { type: "text/markdown;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            const slug = claim.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "debate_report";
+            a.href = url;
+            a.download = `${slug}.md`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
         async function submitClaim() {
             const claimInput = document.getElementById("claimInput");
             const claim = claimInput.value.trim();
@@ -379,7 +411,12 @@
 
                     <div class="bg-zinc-900/40 border border-indigo-900/30 rounded-lg p-6 shadow-inner relative overflow-hidden">
                         <div class="absolute top-0 left-0 w-1 h-full bg-indigo-500/50 animate-pulse"></div>
-                        <h4 class="text-indigo-400 font-bold mb-3 uppercase tracking-widest text-xs">Final Synthesis</h4>
+                        <div class="flex items-center justify-between mb-3">
+                            <h4 class="text-indigo-400 font-bold uppercase tracking-widest text-xs">Final Synthesis</h4>
+                            <button id="exportReportBtn" type="button" onclick="exportDebateReport()" class="hidden items-center gap-1.5 px-2.5 py-1 rounded bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 text-xs font-tech transition-colors cursor-pointer">
+                                <i class="fa-solid fa-download text-[11px]"></i> Export .MD
+                            </button>
+                        </div>
                         <div id="stream-verdict" class="whitespace-pre-wrap font-tech text-sm text-indigo-50/80 leading-relaxed"></div>
                     </div>
                 </div>
@@ -395,7 +432,6 @@
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ claim: claim, allow_web_search: allowWebSearch })
                 });
-
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder("utf-8");
                 
@@ -445,8 +481,23 @@
                                 }
                                 
                                 if (data.type === 'complete') {
-                                    document.querySelector('.animate-pulse').classList.remove('animate-pulse');
-                                    
+                                    document.querySelector('.animate-pulse')?.classList.remove('animate-pulse');
+
+                                    lastEvaluation = {
+                                        claim: claim,
+                                        allowWebSearch: allowWebSearch,
+                                        fullText: data.full_text,
+                                        artifacts: [],
+                                        timestamp: new Date().toISOString()
+                                    };
+
+                                    const exportBtn = document.getElementById("exportReportBtn");
+                                    if (exportBtn) {
+                                        exportBtn.classList.remove("hidden");
+                                        exportBtn.classList.add("inline-flex");
+                                    }
+
+                                    // Fetch the visual artifact
                                     fetch("/generate_artifact", {
                                         method: "POST",
                                         headers: { "Content-Type": "application/json" },
@@ -454,6 +505,7 @@
                                     }).then(res => res.json()).then(imgData => {
                                         artifactLookup = {};
                                         if (imgData.artifacts) {
+                                            if (lastEvaluation) lastEvaluation.artifacts = imgData.artifacts;
                                             imgData.artifacts.forEach((art, idx) => {
                                                 artifactLookup[`${art.doc_name}::${art.page}`] = idx;
                                             });
@@ -476,7 +528,6 @@
                                                     </div>`;
                                             });
 
-                                            // Convert inline [doc.pdf, Page X] citations into clickable carousel triggers
                                             linkifyCitations(supportEl);
                                             linkifyCitations(refuteEl);
                                             linkifyCitations(verdictEl);
