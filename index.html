@@ -3,282 +3,158 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Multimodal Debate Engine</title>
+    <title>Debate RAG Engine | Multimodal Claim Verification</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
-        body { font-family: 'Inter', sans-serif; background-color: #09090b; color: #f4f4f5; }
-        .mono { font-family: 'JetBrains Mono', monospace; }
-        .panel { background: #18181b; border: 1px solid #27272a; border-radius: 12px; }
-        .custom-scroll::-webkit-scrollbar { width: 4px; }
-        .custom-scroll::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 4px; }
-        .highlight-support { border-left: 4px solid #22c55e; background: rgba(34, 197, 94, 0.05); }
-        .highlight-refute { border-left: 4px solid #ef4444; background: rgba(239, 68, 68, 0.05); }
-    </style>
-    <style>
-        /* Sleek, minimal scrollbars for the dark UI */
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 10px; }
-        ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
-    </style>
-    <!-- JetBrains Mono Font for Data Feeds -->
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <style>
-        /* Phase 3: Technical Font Class */
-        .font-tech { font-family: 'JetBrains Mono', monospace; }
-        
-        /* Phase 4: Smooth Render Animation */
+        body {
+            background-color: #09090b;
+            color: #e4e4e7;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        .font-tech {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
         @keyframes slideFade {
-            from { opacity: 0; transform: translateY(8px); }
+            from { opacity: 0; transform: translateY(6px); }
             to { opacity: 1; transform: translateY(0); }
         }
-        .animate-slide-fade { animation: slideFade 0.4s ease-out forwards; }
+        .animate-slide-fade {
+            animation: slideFade 0.28s ease-out forwards;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #09090b; }
+        ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
     </style>
 </head>
-<body class="h-screen w-screen bg-[#09090b] text-zinc-300 font-sans overflow-hidden flex flex-col selection:bg-indigo-500/30">
+<body class="min-h-screen flex flex-col md:flex-row">
 
-    <!-- TOP NAVIGATION: THE COMMAND BAR -->
-    <header class="p-4 border-b border-zinc-800/80 bg-zinc-900/80 backdrop-blur-md flex items-center justify-between shadow-sm sticky top-0 z-50">
-        <div class="flex items-center gap-4">
-            <!-- Icon with subtle depth -->
-            <div class="bg-indigo-500/10 p-2 rounded-lg border border-indigo-500/20 shadow-inner">
-                <i class="fa-solid fa-scale-unbalanced text-indigo-400"></i>
+    <!-- Left Sidebar: Knowledge Base Manager -->
+    <aside class="w-full md:w-80 bg-[#0d0d10] border-b md:border-b-0 md:border-r border-zinc-800/80 p-5 flex flex-col justify-between shrink-0">
+        <div>
+            <div class="flex items-center gap-2.5 mb-6">
+                <div class="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
+                    <i class="fa-solid fa-scale-balanced text-sm"></i>
+                </div>
+                <div>
+                    <h1 class="text-sm font-bold tracking-wider uppercase text-zinc-100">Debate RAG</h1>
+                    <p class="text-[11px] font-tech text-zinc-500">0-VRAM ONNX Multimodal</p>
+                </div>
             </div>
+
+            <!-- Upload Zone -->
+            <div class="mb-6">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+                    Ingest Treatise / PDF
+                </label>
+                <label for="pdfUpload" class="flex flex-col items-center justify-center w-full h-24 border border-dashed border-zinc-700 hover:border-indigo-500/70 rounded-lg cursor-pointer bg-zinc-900/40 hover:bg-zinc-900/80 transition-colors">
+                    <i class="fa-solid fa-cloud-arrow-up text-zinc-400 text-lg mb-1"></i>
+                    <span class="text-xs text-zinc-300 font-medium">Click to upload PDF</span>
+                    <span class="text-[10px] font-tech text-zinc-500 mt-0.5">Background ONNX Indexing</span>
+                    <input id="pdfUpload" type="file" accept=".pdf" class="hidden" onchange="uploadPDF(event)">
+                </label>
+                <div id="uploadStatus" class="mt-2 text-xs font-tech text-zinc-400 hidden"></div>
+            </div>
+
+            <!-- Active Documents List -->
             <div>
-                <h1 class="font-bold text-sm tracking-wide text-zinc-100 uppercase">Debate RAG Engine</h1>
-                <p class="text-[10px] text-zinc-500 font-tech tracking-widest uppercase">v2.0 :: Vector Synthesis</p>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Active Sources</span>
+                    <span id="docCount" class="text-[11px] font-tech px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">0</span>
+                </div>
+                <div id="documentList" class="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+                    <p class="text-xs text-zinc-500 italic">Loading sources...</p>
+                </div>
             </div>
         </div>
-        
-        <!-- Search/Inference Input with Glow on Focus -->
-        <div class="w-1/2 flex gap-3 max-w-2xl">
-            <input type="text" id="claimInput" disabled 
-                class="w-full bg-[#18181b] border border-zinc-800 focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 rounded-md px-4 py-2 text-sm text-zinc-200 placeholder-zinc-600 outline-none transition-all shadow-inner font-medium disabled:opacity-50" 
-                placeholder="Upload PDF to initialize vector space...">
-            <button id="sendBtn" disabled onclick="submitClaim()" 
-                class="shrink-0 bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 px-6 rounded-md transition-all shadow-[0_0_15px_rgba(79,70,229,0.15)] hover:shadow-[0_0_20px_rgba(79,70,229,0.3)] disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 text-sm">
-                Evaluate <i class="fa-solid fa-bolt text-indigo-200"></i>
-            </button>
-            <label class="flex items-center gap-2 text-xs font-tech text-zinc-400 hover:text-zinc-200 cursor-pointer select-none px-2">
-                <input type="checkbox" id="webSearchToggle" class="accent-indigo-500 rounded cursor-pointer">
-                <span>Web Fallback</span>
-            </label>
+
+        <div class="pt-4 mt-6 border-t border-zinc-800/80 text-[11px] font-tech text-zinc-500 flex items-center justify-between">
+            <span>CLIP + BM25 + RRF</span>
+            <span class="text-emerald-400 flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> CPU Ready
+            </span>
         </div>
-    </header>
+    </aside>
 
-    <!-- MAIN WORKSPACE -->
-    <main class="flex-1 flex overflow-hidden relative">
-        
-        <!-- LEFT SIDEBAR: RIGID CONTROL PANEL -->
-        <aside class="w-80 shrink-0 bg-[#0c0c0e] border-r border-zinc-800/80 flex flex-col overflow-y-auto custom-scroll z-10 shadow-[4px_0_24px_rgba(0,0,0,0.2)]">
-            <div class="p-6 flex flex-col gap-8">
-                
-                <!-- Ingestion Module -->
-                <div>
-                    <h2 class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-3 flex items-center gap-2">
-                        <i class="fa-solid fa-database"></i> Knowledge Ingestion
-                    </h2>
-                    
-                    <!-- UPGRADED UPLOAD BUTTON -->
-                    <div class="bg-zinc-900/40 border border-zinc-800/80 rounded-xl p-4 shrink-0 text-center shadow-inner">
-                        <input type="file" id="fileInput" accept="application/pdf" class="hidden" onchange="handleFileUpload(this.files[0])">
-                        
-                        <button onclick="document.getElementById('fileInput').click()" 
-                            class="group w-full border border-dashed border-zinc-700/60 hover:border-indigo-500/50 bg-[#121214] rounded-lg p-5 transition-all duration-300 flex flex-col items-center gap-3 relative overflow-hidden shadow-inner">
-                            
-                            <!-- Background gradient that fades in on hover -->
-                            <div class="absolute inset-0 bg-gradient-to-br from-indigo-500/5 to-purple-500/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"></div>
-                            
-                            <div class="bg-zinc-800/50 p-3 rounded-full text-zinc-400 group-hover:text-indigo-400 group-hover:bg-indigo-500/10 transition-colors duration-300 relative z-10">
-                                <i class="fa-solid fa-file-arrow-up text-xl"></i>
-                            </div>
-                            <span id="uploadText" class="font-medium text-xs text-zinc-400 group-hover:text-zinc-300 transition-colors duration-300 relative z-10 tracking-wide">
-                                Upload PDF Database
-                            </span>
-                        </button>
-                    </div>
-                </div>
+    <!-- Main Workspace -->
+    <main class="flex-1 flex flex-col max-w-6xl w-full mx-auto p-5 md:p-8">
+        <!-- Claim Input Card -->
+        <div class="bg-[#0d0d10] border border-zinc-800/80 rounded-xl p-5 mb-6 shadow-lg">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                <label for="claimInput" class="text-xs font-bold uppercase tracking-widest text-indigo-400">
+                    Claim Under Cross-Examination
+                </label>
 
-                <!-- Active Vector Space -->
-                <div>
-                    <h2 class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-3 flex items-center gap-2">
-                        <i class="fa-solid fa-folder-tree"></i> Active Vector Space
-                    </h2>
-                    <ul id="document-list" class="space-y-2">
-                        <li class="text-xs text-zinc-600 italic">Fetching documents...</li>
-                    </ul>
-                </div>
-
-                <!-- Visual Artifacts -->
-                <div>
-                    <h2 class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-3 flex items-center gap-2">
-                        <i class="fa-solid fa-image"></i> Visual Artifacts
-                    </h2>
-                    <div id="imageGallery" class="space-y-3">
-                        <div class="text-xs text-zinc-600 italic text-center p-4 bg-[#121214] rounded-lg border border-zinc-800/50 shadow-inner">
-                            No visual artifacts retrieved.
-                        </div>
-                    </div>
-                </div>
-
+                <!-- Gated Web Search Toggle -->
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none bg-zinc-900/90 border border-zinc-800 px-3 py-1.5 rounded-lg">
+                    <input id="webSearchToggle" type="checkbox" class="sr-only peer">
+                    <div class="w-8 h-4 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-indigo-600"></div>
+                    <span class="text-xs font-tech text-zinc-300">Allow Web Fallback</span>
+                </label>
             </div>
-        </aside>
-        <!-- RIGHT STAGE: INFERENCE ENGINE -->
-        <!-- This panel scrolls entirely independently of the sidebar -->
-        <section class="flex-1 bg-[#09090b] relative overflow-y-auto custom-scroll">
-            <div class="max-w-4xl mx-auto p-8 md:p-12 min-h-full flex flex-col">
-                
-                <div id="verdictOutput" class="flex-1 flex flex-col relative">
-                    <!-- Professional Idle State -->
-                    <div class="m-auto flex flex-col items-center justify-center text-center max-w-sm">
-                        <div class="w-16 h-16 rounded-2xl bg-[#0c0c0e] border border-zinc-800/80 flex items-center justify-center mb-6 shadow-inner ring-1 ring-white/5">
-                            <i class="fa-solid fa-layer-group text-2xl text-zinc-600"></i>
-                        </div>
-                        <h2 class="text-lg font-medium text-zinc-300 mb-2">Engine Ready for Inference</h2>
-                        <p class="text-sm text-zinc-500 leading-relaxed">
-                            Upload a document to initialize the vector space, then enter a claim in the command bar to synthesize evidence.
-                        </p>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+                <textarea id="claimInput" rows="2" placeholder="Enter a factual claim to cross-examine across your uploaded documents..."
+                    class="flex-1 bg-zinc-950 border border-zinc-800 focus:border-indigo-500/70 focus:outline-none rounded-lg p-3 text-sm text-zinc-100 placeholder-zinc-600 resize-none"
+                    onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();submitClaim();}"></textarea>
+                <button id="verifyBtn" type="button" onclick="submitClaim()"
+                    class="px-5 py-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 shrink-0 cursor-pointer">
+                    <i class="fa-solid fa-gavel"></i> Verify Claim
+                </button>
+            </div>
+        </div>
+
+        <!-- Streaming Output & Visual Artifacts -->
+        <div id="outputContainer" class="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1">
+            <div id="verdictColumn" class="lg:col-span-2 space-y-4">
+                <div class="bg-[#0d0d10] border border-zinc-800/80 rounded-xl p-8 text-center text-zinc-500 text-sm">
+                    Upload PDF treatises in the sidebar and submit a claim to begin cross-document synthesis.
+                </div>
+            </div>
+
+            <div class="lg:col-span-1">
+                <div class="bg-[#0d0d10] border border-zinc-800/80 rounded-xl p-4 sticky top-6">
+                    <h3 class="text-xs font-bold uppercase tracking-widest text-zinc-400 mb-2 flex items-center gap-2">
+                        <i class="fa-regular fa-images text-indigo-400"></i> Visual Citations
+                    </h3>
+                    <div id="imageGallery" class="space-y-3 max-h-[70vh] overflow-y-auto pr-1">
+                        <p class="text-xs text-zinc-600 font-tech">Highlighted PDF pages will render here.</p>
                     </div>
                 </div>
-
             </div>
-        </section>
-        
+        </div>
     </main>
 
+    <!-- Fullscreen Artifact Carousel Modal -->
+    <div id="stepModal" class="fixed inset-0 bg-black/85 backdrop-blur-sm hidden items-center justify-center z-50 p-4" onclick="if(event.target===this)closeModal()">
+        <div class="bg-[#121215] border border-zinc-700 rounded-xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-zinc-800">
+                <span id="modalCounter" class="text-xs font-tech text-zinc-300">Slide 1 / 1</span>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="prevSlide()" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 cursor-pointer">
+                        <i class="fa-solid fa-chevron-left"></i>
+                    </button>
+                    <button type="button" onclick="nextSlide()" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 cursor-pointer">
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </button>
+                    <button type="button" onclick="closeModal()" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-red-900/60 text-xs text-zinc-200 cursor-pointer ml-2">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="p-4 overflow-auto flex-1 flex items-center justify-center bg-zinc-950">
+                <img id="modalImage" src="" alt="Highlighted Citation Page" class="max-h-[78vh] w-auto rounded shadow-lg">
+            </div>
+        </div>
+    </div>
+
     <script>
-        async function handleFileUpload(file) {
-            if (file.type !== "application/pdf") return alert("PDF only.");
-            
-            const uploadText = document.getElementById('uploadText');
-            const claimInput = document.getElementById('claimInput');
-            const sendBtn = document.getElementById('sendBtn');
-            
-            uploadText.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Ingesting vectors...`;
-            claimInput.disabled = true; sendBtn.disabled = true;
-
-            const formData = new FormData(); formData.append('file', file);
-
-            try {
-                const res = await fetch('/upload_pdf', { method: 'POST', body: formData });
-                if(!res.ok) throw new Error("Ingestion failed");
-                
-                uploadText.innerHTML = `<span class="text-emerald-500"><i class="fa-solid fa-check"></i> Database Synchronized</span>`;
-                claimInput.disabled = false; sendBtn.disabled = false;
-                claimInput.placeholder = "Enter your claim here...";
-                fetchActiveDocuments();
-            } catch (err) {
-                uploadText.innerHTML = `<span class="text-red-500"><i class="fa-solid fa-xmark"></i> Error processing PDF</span>`;
-            }
-        }
-        
-        async function fetchActiveDocuments() {
-            try {
-                const response = await fetch('/documents');
-                const data = await response.json();
-                const listEl = document.getElementById('document-list');
-
-                if (data.documents && data.documents.length > 0) {
-                    listEl.innerHTML = '';
-                    data.documents.forEach(doc => {
-                        // Clean up the timestamp prefix for clean UI display (e.g., "1793410020_3.pdf" -> "3.pdf")
-                        const displayName = doc.includes('_') ? doc.split('_').slice(1).join('_') : doc;
-                        listEl.innerHTML += `
-                            <li class="group" style="padding: 10px 12px; margin-bottom: 6px; border: 1px solid rgba(39,39,42,0.4); border-radius: 8px; background: rgba(24,24,27,0.3); display: flex; justify-content: space-between; align-items: center; transition: all 0.2s ease-in-out;" onmouseover="this.style.background='rgba(39,39,42,0.4)'" onmouseout="this.style.background='rgba(24,24,27,0.3)'">
-                                <span class="font-tech" style="color: #48bb78; font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px;" title="${displayName}">
-                                    <i class="fa-solid fa-file-pdf" style="color: #52525b; margin-right: 6px; transition: color 0.2s;" onmouseover="this.style.color='#48bb78'" onmouseout="this.style.color='#52525b'"></i>${displayName}
-                                </span>
-                                <button onclick="deleteDocument('${doc}')" style="background: transparent; border: 1px solid rgba(229,62,62,0.2); color: #fc8181; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 11px; transition: all 0.2s;" onmouseover="this.style.background='rgba(229,62,62,0.15)'; this.style.borderColor='rgba(229,62,62,0.4)'" onmouseout="this.style.background='transparent'; this.style.borderColor='rgba(229,62,62,0.2)'" title="Delete Document">
-                                    <i class="fa-solid fa-trash"></i>
-                                </button>
-                            </li>`;
-                    });
-
-                    // THE FIX: Automatically unlock the input box and send button if documents are found
-                    const claimInput = document.getElementById('claimInput');
-                    const sendBtn = document.getElementById('sendBtn');
-                    if (claimInput) claimInput.disabled = false;
-                    if (sendBtn) sendBtn.disabled = false;
-
-                } else {
-                    listEl.innerHTML = `<li style="color: #718096; font-style: italic;">No documents loaded...</li>`;
-                }
-            } catch (e) {
-                console.error("Failed to fetch documents", e);
-            }
-        }
-
-        async function deleteDocument(filename) {
-            if (!confirm(`Are you sure you want to delete ${filename}?`)) return;
-    
-            try {
-                const res = await fetch(`/documents/${filename}`, { method: 'DELETE' });
-                if (res.ok) {
-                    console.log(`Deleted ${filename}`);
-                    fetchActiveDocuments(); // Refresh the list instantly
-                } else {
-                    alert("Failed to delete document.");
-                }
-            } catch (err) {
-                console.error("Error deleting document:", err);
-            }
-        }
-
-        // Call it on page load and right after a successful PDF upload
-        window.addEventListener('DOMContentLoaded', fetchActiveDocuments);
-        
-        function copyReport(btnElement) {
-            const claimText = document.getElementById('reportClaim').innerText;
-            const verdictText = document.getElementById('reportVerdict').innerText;
-            const formattedReport = `--- RAG DEBATE REPORT ---\n\nCLAIM:\n${claimText}\n\nVERDICT:\n${verdictText}`;
-            
-            navigator.clipboard.writeText(formattedReport).then(() => {
-                const copySvg = btnElement.querySelector('.copy-svg');
-                const checkSvg = btnElement.querySelector('.check-svg');
-                
-                copySvg.classList.add('hidden');
-                checkSvg.classList.remove('hidden');
-                
-                setTimeout(() => {
-                    checkSvg.classList.add('hidden');
-                    copySvg.classList.remove('hidden');
-                }, 2000);
-            }).catch(err => console.error("Failed to copy text: ", err));
-        }
-
         let currentArtifacts = [];
-        let currentArtifactIndex = 0;
-
-        function updateModalSlide() {
-            const imgSrc = currentArtifacts[currentArtifactIndex];
-            if (!imgSrc) return;
-
-            document.getElementById('modalImage').src = imgSrc;
-
-            const total = currentArtifacts.length;
-            const counter = document.getElementById('modalCounter');
-            const prevBtn = document.getElementById('modalPrevBtn');
-            const nextBtn = document.getElementById('modalNextBtn');
-
-            if (total > 1) {
-                counter.textContent = `${currentArtifactIndex + 1} / ${total}`;
-                counter.classList.remove('hidden');
-                prevBtn.classList.remove('hidden');
-                prevBtn.classList.add('flex');
-                nextBtn.classList.remove('hidden');
-                nextBtn.classList.add('flex');
-            } else {
-                counter.classList.add('hidden');
-                prevBtn.classList.add('hidden');
-                prevBtn.classList.remove('flex');
-                nextBtn.classList.add('hidden');
-                nextBtn.classList.remove('flex');
-            }
-        }
-
-        let artifactLookup = {}; // Maps "doc_name::page" -> slide index
+        let currentSlideIndex = 0;
+        let artifactLookup = {};
+        let lastEvaluation = null;
+        let activePollTimer = null;
 
         function escapeHtml(str) {
             const div = document.createElement("div");
@@ -287,6 +163,7 @@
         }
 
         function linkifyCitations(el) {
+            if (!el) return;
             const rawText = el.textContent || "";
             const escaped = escapeHtml(rawText);
             el.innerHTML = escaped.replace(
@@ -298,49 +175,137 @@
                     return `<button type="button" onclick="openModal(${slideIdx})" title="View highlighted PDF page" class="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded bg-indigo-500/20 hover:bg-indigo-500/40 text-indigo-300 border border-indigo-500/40 text-xs font-tech transition-colors cursor-pointer"><i class="fa-regular fa-file-pdf text-[10px]"></i>${docName.trim()}, p.${pageNum.trim()}</button>`;
                 }
             );
-        }     
-
-        function openModal(indexOrSrc) {
-            if (typeof indexOrSrc === 'string') {
-                currentArtifacts = [indexOrSrc];
-                currentArtifactIndex = 0;
-            } else {
-                currentArtifactIndex = indexOrSrc;
-            }
-
-            updateModalSlide();
-
-            const modal = document.getElementById('imageModal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-            setTimeout(() => modal.classList.remove('opacity-0'), 10);
         }
 
-        function stepModal(delta) {
-            if (currentArtifacts.length <= 1) return;
-            currentArtifactIndex = (currentArtifactIndex + delta + currentArtifacts.length) % currentArtifacts.length;
-            updateModalSlide();
+        function openModal(index) {
+            if (!currentArtifacts.length) return;
+            currentSlideIndex = (index + currentArtifacts.length) % currentArtifacts.length;
+            const modal = document.getElementById("stepModal");
+            document.getElementById("modalImage").src = currentArtifacts[currentSlideIndex];
+            document.getElementById("modalCounter").textContent = `Citation Page ${currentSlideIndex + 1} / ${currentArtifacts.length}`;
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
         }
 
         function closeModal() {
-            const modal = document.getElementById('imageModal');
-            modal.classList.add('opacity-0');
-            setTimeout(() => {
-                modal.classList.add('hidden');
-                modal.classList.remove('flex');
-                document.getElementById('modalImage').src = "";
-            }, 300);
+            const modal = document.getElementById("stepModal");
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
         }
 
-        document.addEventListener('keydown', (e) => {
-            const modal = document.getElementById('imageModal');
-            if (modal.classList.contains('hidden')) return;
-            if (e.key === 'Escape') closeModal();
-            if (e.key === 'ArrowRight') stepModal(1);
-            if (e.key === 'ArrowLeft') stepModal(-1);
+        function nextSlide() { openModal(currentSlideIndex + 1); }
+        function prevSlide() { openModal(currentSlideIndex - 1); }
+
+        document.addEventListener("keydown", (e) => {
+            const modal = document.getElementById("stepModal");
+            if (modal.classList.contains("hidden")) return;
+            if (e.key === "ArrowRight") nextSlide();
+            if (e.key === "ArrowLeft") prevSlide();
+            if (e.key === "Escape") closeModal();
         });
 
-        let lastEvaluation = null;
+        async function loadDocuments() {
+            try {
+                const res = await fetch("/documents");
+                const data = await res.json();
+                const docs = data.documents || [];
+                const listEl = document.getElementById("documentList");
+                document.getElementById("docCount").textContent = docs.length;
+
+                if (!docs.length) {
+                    listEl.innerHTML = `<p class="text-xs text-zinc-500 italic">No PDFs indexed yet.</p>`;
+                    return;
+                }
+
+                listEl.innerHTML = docs.map(doc => `
+                    <div class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800/80 rounded-lg px-3 py-2 text-xs group">
+                        <span class="truncate text-zinc-200 font-tech pr-2" title="${escapeHtml(doc)}">
+                            <i class="fa-regular fa-file-pdf text-indigo-400 mr-1.5"></i>${escapeHtml(doc)}
+                        </span>
+                        <button type="button" onclick="deleteDocument('${encodeURIComponent(doc)}')" title="Delete source"
+                            class="text-zinc-500 hover:text-red-400 transition-colors cursor-pointer shrink-0">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                `).join("");
+            } catch (err) {
+                console.error("Failed to load documents:", err);
+            }
+        }
+
+        function pollIngestionStatus(safeFilename, displayFilename) {
+            const statusEl = document.getElementById("uploadStatus");
+            if (activePollTimer) clearInterval(activePollTimer);
+
+            activePollTimer = setInterval(async () => {
+                try {
+                    const res = await fetch("/ingestion_status");
+                    const data = await res.json();
+                    const task = (data.tasks || {})[safeFilename];
+
+                    if (!task) return;
+
+                    if (task.status === "processing") {
+                        statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-indigo-400 mr-1"></i> Indexing "${escapeHtml(displayFilename)}" on CPU...`;
+                    } else if (task.status === "complete") {
+                        clearInterval(activePollTimer);
+                        activePollTimer = null;
+                        statusEl.innerHTML = `<span class="text-emerald-400"><i class="fa-solid fa-check mr-1"></i> Indexed ${task.vectors} vectors for "${escapeHtml(displayFilename)}"</span>`;
+                        await loadDocuments();
+                    } else if (task.status === "error") {
+                        clearInterval(activePollTimer);
+                        activePollTimer = null;
+                        statusEl.innerHTML = `<span class="text-red-400">Ingestion failed: ${escapeHtml(task.error || "Unknown error")}</span>`;
+                    }
+                } catch (e) {
+                    // Keep polling silently across transient network blips
+                }
+            }, 2500);
+        }
+
+        async function uploadPDF(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const statusEl = document.getElementById("uploadStatus");
+            statusEl.classList.remove("hidden");
+            statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-indigo-400 mr-1"></i> Uploading "${escapeHtml(file.name)}"...`;
+
+            const formData = new FormData();
+            formData.append("file", file);
+
+            try {
+                const res = await fetch("/upload_pdf", { method: "POST", body: formData });
+                const data = await res.json();
+
+                if (!res.ok) {
+                    statusEl.innerHTML = `<span class="text-red-400">Error: ${escapeHtml(data.detail || "Upload failed")}</span>`;
+                    return;
+                }
+
+                if (data.status === "processing") {
+                    statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-indigo-400 mr-1"></i> Uploaded. Indexing "${escapeHtml(file.name)}" in background...`;
+                    pollIngestionStatus(data.safe_filename, file.name);
+                } else {
+                    statusEl.innerHTML = `<span class="text-emerald-400">Indexed ${data.vectors} vectors!</span>`;
+                    await loadDocuments();
+                }
+            } catch (err) {
+                statusEl.innerHTML = `<span class="text-red-400">Upload error: ${escapeHtml(err.message)}</span>`;
+            } finally {
+                event.target.value = "";
+            }
+        }
+
+        async function deleteDocument(encodedFilename) {
+            const filename = decodeURIComponent(encodedFilename);
+            try {
+                const res = await fetch(`/documents/${encodedFilename}`, { method: "DELETE" });
+                if (res.ok) await loadDocuments();
+            } catch (err) {
+                console.error("Delete failed:", err);
+            }
+        }
 
         function exportDebateReport() {
             if (!lastEvaluation) return;
@@ -372,209 +337,169 @@
             URL.revokeObjectURL(url);
         }
 
+        function parseSections(rawText) {
+            const supMatch = rawText.split(/###\s*SUPPORTING EVIDENCE/i)[1] || "";
+            const refSplit = supMatch.split(/###\s*REFUTING EVIDENCE/i);
+            const supporting = (refSplit[0] || "").trim();
+
+            const verSplit = (refSplit[1] || "").split(/###\s*FINAL VERDICT/i);
+            const refuting = (verSplit[0] || "").trim();
+            const verdict = (verSplit[1] || "").trim();
+
+            return { supporting, refuting, verdict };
+        }
+
         async function submitClaim() {
             const claimInput = document.getElementById("claimInput");
             const claim = claimInput.value.trim();
             if (!claim) return;
 
-            const allowWebSearch = document.getElementById("webSearchToggle")?.checked || false;
-            const sendBtn = document.getElementById("sendBtn");
-            const outputDiv = document.getElementById("verdictOutput");
-            
-            // Lock UI
-            claimInput.disabled = true;
-            sendBtn.disabled = true;
-            sendBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-indigo-200"></i>';
+            const allowWebSearch = document.getElementById("webSearchToggle").checked;
+            const verifyBtn = document.getElementById("verifyBtn");
+            const outputDiv = document.getElementById("verdictColumn");
+            const gallery = document.getElementById("imageGallery");
 
-            // Inject the empty panels instantly
+            verifyBtn.disabled = true;
+            currentArtifacts = [];
+            artifactLookup = {};
+            gallery.innerHTML = `<p class="text-xs text-zinc-500 font-tech animate-pulse">Scanning documents & figures...</p>`;
+
             outputDiv.innerHTML = `
-                <div class="animate-slide-fade space-y-6">
-                    <div class="mb-6 pb-4 border-b border-zinc-800/50">
-                        <h3 class="text-zinc-500 uppercase font-bold text-xs tracking-wider mb-2">Analyzed Claim</h3>
-                        <p class="text-white text-lg font-medium leading-relaxed">"${claim}"</p>
-                    </div>
-                    
-                    <div class="grid grid-cols-2 gap-6 mb-6">
-                        <div class="bg-[#022c22]/20 border border-zinc-800/50 rounded-lg p-5 shadow-inner">
-                            <h4 class="text-emerald-500 font-bold mb-3 flex items-center gap-2">
-                                <i class="fa-solid fa-check-circle"></i> Supporting Evidence
-                            </h4>
-                            <div id="stream-support" class="whitespace-pre-wrap font-tech text-[13px] text-emerald-50/70 leading-relaxed"></div>
-                        </div>
-                        <div class="bg-[#4c0519]/20 border border-zinc-800/50 rounded-lg p-5 shadow-inner">
-                            <h4 class="text-rose-500 font-bold mb-3 flex items-center gap-2">
-                                <i class="fa-solid fa-xmark-circle"></i> Refuting Evidence
-                            </h4>
-                            <div id="stream-refute" class="whitespace-pre-wrap font-tech text-[13px] text-rose-50/70 leading-relaxed"></div>
-                        </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="bg-[#0d0d10] border border-emerald-900/40 rounded-xl p-5">
+                        <h4 class="text-emerald-400 font-bold uppercase tracking-widest text-xs mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-circle-check"></i> Supporting Evidence
+                        </h4>
+                        <div id="stream-support" class="whitespace-pre-wrap font-tech text-xs text-zinc-300 leading-relaxed">Retrieving...</div>
                     </div>
 
-                    <div class="bg-zinc-900/40 border border-indigo-900/30 rounded-lg p-6 shadow-inner relative overflow-hidden">
-                        <div class="absolute top-0 left-0 w-1 h-full bg-indigo-500/50 animate-pulse"></div>
-                        <div class="flex items-center justify-between mb-3">
-                            <h4 class="text-indigo-400 font-bold uppercase tracking-widest text-xs">Final Synthesis</h4>
-                            <button id="exportReportBtn" type="button" onclick="exportDebateReport()" class="hidden items-center gap-1.5 px-2.5 py-1 rounded bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 text-xs font-tech transition-colors cursor-pointer">
-                                <i class="fa-solid fa-download text-[11px]"></i> Export .MD
-                            </button>
-                        </div>
-                        <div id="stream-verdict" class="whitespace-pre-wrap font-tech text-sm text-indigo-50/80 leading-relaxed"></div>
+                    <div class="bg-[#0d0d10] border border-rose-900/40 rounded-xl p-5">
+                        <h4 class="text-rose-400 font-bold uppercase tracking-widest text-xs mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-circle-xmark"></i> Refuting Evidence
+                        </h4>
+                        <div id="stream-refute" class="whitespace-pre-wrap font-tech text-xs text-zinc-300 leading-relaxed">Retrieving...</div>
                     </div>
+                </div>
+
+                <div class="bg-zinc-900/40 border border-indigo-900/30 rounded-lg p-6 shadow-inner relative overflow-hidden">
+                    <div class="absolute top-0 left-0 w-1 h-full bg-indigo-500/50 animate-pulse"></div>
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="text-indigo-400 font-bold uppercase tracking-widest text-xs">Final Synthesis</h4>
+                        <button id="exportReportBtn" type="button" onclick="exportDebateReport()" class="hidden items-center gap-1.5 px-2.5 py-1 rounded bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 text-xs font-tech transition-colors cursor-pointer">
+                            <i class="fa-solid fa-download text-[11px]"></i> Export .MD
+                        </button>
+                    </div>
+                    <div id="stream-verdict" class="whitespace-pre-wrap font-tech text-sm text-indigo-50/80 leading-relaxed"></div>
                 </div>
             `;
 
             const supportEl = document.getElementById("stream-support");
             const refuteEl = document.getElementById("stream-refute");
             const verdictEl = document.getElementById("stream-verdict");
+            let accumulatedText = "";
 
             try {
                 const response = await fetch("/evaluate_claim", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ claim: claim, allow_web_search: allowWebSearch })
+                    body: JSON.stringify({ claim, allow_web_search: allowWebSearch })
                 });
+
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder("utf-8");
-                
-                let fullText = "";
-                let buffer = ""; // ROBUST BUFFER: Prevents JSON crash on fragmented packets
+                let buffer = "";
 
                 while (true) {
-                    const { done, value } = await reader.read();
+                    const { value, done } = await reader.read();
                     if (done) break;
-                    
                     buffer += decoder.decode(value, { stream: true });
-                    
-                    let delimiterIndex;
-                    // Only process when we have a complete chunk marked by double newline
-                    while ((delimiterIndex = buffer.indexOf('\n\n')) >= 0) {
-                        const line = buffer.slice(0, delimiterIndex).trim();
-                        buffer = buffer.slice(delimiterIndex + 2);
-                        
-                        if (line.startsWith('data: ')) {
-                            try {
-                                const data = JSON.parse(line.substring(6));
-                                
-                                if (data.type === 'error') {
-                                    verdictEl.textContent = data.content;
-                                    break;
-                                }
-                                
-                                if (data.type === 'chunk') {
-                                    fullText += data.content;
-                                    
-                                    // Route the text into the correct panels dynamically
-                                    let s = fullText, r = "", v = "";
-                                    if (fullText.includes("### REFUTING EVIDENCE")) {
-                                        const parts = fullText.split("### REFUTING EVIDENCE");
-                                        s = parts[0];
-                                        r = parts[1];
-                                        if (r.includes("### FINAL VERDICT")) {
-                                            const rParts = r.split("### FINAL VERDICT");
-                                            r = rParts[0];
-                                            v = rParts[1];
-                                        }
-                                    }
-                                    
-                                    supportEl.textContent = s.replace("### SUPPORTING EVIDENCE", "").trim();
-                                    refuteEl.textContent = r.trim();
-                                    verdictEl.textContent = v.trim();
-                                }
-                                
-                                if (data.type === 'complete') {
-                                    document.querySelector('.animate-pulse')?.classList.remove('animate-pulse');
 
-                                    lastEvaluation = {
-                                        claim: claim,
-                                        allowWebSearch: allowWebSearch,
-                                        fullText: data.full_text,
-                                        artifacts: [],
-                                        timestamp: new Date().toISOString()
-                                    };
+                    const lines = buffer.split("\n\n");
+                    buffer = lines.pop() || "";
 
-                                    const exportBtn = document.getElementById("exportReportBtn");
-                                    if (exportBtn) {
-                                        exportBtn.classList.remove("hidden");
-                                        exportBtn.classList.add("inline-flex");
-                                    }
+                    for (const line of lines) {
+                        if (!line.startsWith("data: ")) continue;
+                        const payloadStr = line.slice(6).trim();
+                        if (!payloadStr || payloadStr === "[DONE]") continue;
 
-                                    // Fetch the visual artifact
-                                    fetch("/generate_artifact", {
-                                        method: "POST",
-                                        headers: { "Content-Type": "application/json" },
-                                        body: JSON.stringify({ full_text: data.full_text, metadata: data.metadata })
-                                    }).then(res => res.json()).then(imgData => {
-                                        artifactLookup = {};
-                                        if (imgData.artifacts) {
-                                            if (lastEvaluation) lastEvaluation.artifacts = imgData.artifacts;
-                                            imgData.artifacts.forEach((art, idx) => {
-                                                artifactLookup[`${art.doc_name}::${art.page}`] = idx;
-                                            });
-                                        }
+                        const data = JSON.parse(payloadStr);
 
-                                        if (imgData.image_context && imgData.image_context.length > 0) {
-                                            currentArtifacts = imgData.image_context;
-                                            const gallery = document.getElementById("imageGallery");
-                                            gallery.innerHTML = "";
-                                            imgData.image_context.forEach((img, idx) => {
-                                                gallery.innerHTML += `
-                                                    <div class="mt-2 p-1 bg-[#121214] border border-zinc-800/80 rounded-lg cursor-pointer group relative" onclick="openModal(${idx})">
-                                                        <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity rounded">
-                                                            <i class="fa-solid fa-expand text-white text-xl drop-shadow-md"></i>
-                                                        </div>
-                                                        <span class="absolute bottom-2 right-2 px-1.5 py-0.5 text-[10px] font-tech bg-black/80 text-zinc-300 rounded border border-zinc-700/60">
-                                                            ${idx + 1}/${imgData.image_context.length}
-                                                        </span>
-                                                        <img src="${img}" class="w-full rounded shadow-sm opacity-0 animate-slide-fade" onload="this.style.opacity=1">
-                                                    </div>`;
-                                            });
+                        if (data.type === "chunk") {
+                            accumulatedText += data.content;
+                            const { supporting, refuting, verdict } = parseSections(accumulatedText);
+                            if (supporting) supportEl.textContent = supporting;
+                            if (refuting) refuteEl.textContent = refuting;
+                            if (verdict) verdictEl.textContent = verdict;
+                        } else if (data.type === "error") {
+                            verdictEl.innerHTML = `<span class="text-red-400">${escapeHtml(data.content)}</span>`;
+                        } else if (data.type === "complete") {
+                            document.querySelector(".animate-pulse")?.classList.remove("animate-pulse");
+                            const finalSections = parseSections(data.full_text || accumulatedText);
+                            if (finalSections.supporting) supportEl.textContent = finalSections.supporting;
+                            if (finalSections.refuting) refuteEl.textContent = finalSections.refuting;
+                            if (finalSections.verdict) verdictEl.textContent = finalSections.verdict;
 
-                                            linkifyCitations(supportEl);
-                                            linkifyCitations(refuteEl);
-                                            linkifyCitations(verdictEl);
-                                        }
+                            lastEvaluation = {
+                                claim: claim,
+                                allowWebSearch: allowWebSearch,
+                                fullText: data.full_text || accumulatedText,
+                                artifacts: [],
+                                timestamp: new Date().toISOString()
+                            };
+
+                            const exportBtn = document.getElementById("exportReportBtn");
+                            if (exportBtn) {
+                                exportBtn.classList.remove("hidden");
+                                exportBtn.classList.add("inline-flex");
+                            }
+
+                            fetch("/generate_artifact", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ full_text: data.full_text, metadata: data.metadata })
+                            }).then(res => res.json()).then(imgData => {
+                                artifactLookup = {};
+                                if (imgData.artifacts) {
+                                    if (lastEvaluation) lastEvaluation.artifacts = imgData.artifacts;
+                                    imgData.artifacts.forEach((art, idx) => {
+                                        artifactLookup[`${art.doc_name}::${art.page}`] = idx;
                                     });
                                 }
-                            } catch (e) {
-                                console.warn("Failed to parse chunk, waiting for buffer to fill...", e);
-                            }
+
+                                if (imgData.image_context && imgData.image_context.length > 0) {
+                                    currentArtifacts = imgData.image_context;
+                                    gallery.innerHTML = "";
+                                    imgData.image_context.forEach((img, idx) => {
+                                        gallery.innerHTML += `
+                                            <div class="mt-2 p-1 bg-[#121214] border border-zinc-800/80 rounded-lg cursor-pointer group relative" onclick="openModal(${idx})">
+                                                <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity rounded">
+                                                    <i class="fa-solid fa-expand text-white text-xl drop-shadow-md"></i>
+                                                </div>
+                                                <span class="absolute bottom-2 right-2 px-1.5 py-0.5 text-[10px] font-tech bg-black/80 text-zinc-300 rounded border border-zinc-700/60">
+                                                    ${idx + 1}/${imgData.image_context.length}
+                                                </span>
+                                                <img src="${img}" class="w-full rounded shadow-sm opacity-0 animate-slide-fade" onload="this.style.opacity=1">
+                                            </div>`;
+                                    });
+
+                                    linkifyCitations(supportEl);
+                                    linkifyCitations(refuteEl);
+                                    linkifyCitations(verdictEl);
+                                } else {
+                                    gallery.innerHTML = `<p class="text-xs text-zinc-600 font-tech">No PDF page highlights generated for this response.</p>`;
+                                }
+                            });
                         }
                     }
                 }
-            } catch (error) {
-                console.error("Stream Error:", error);
-                verdictEl.textContent = "Engine encountered a fatal error during inference.";
+            } catch (err) {
+                verdictEl.innerHTML = `<span class="text-red-400">Request Error: ${escapeHtml(err.message)}</span>`;
             } finally {
-                claimInput.disabled = false;
-                sendBtn.disabled = false;
-                sendBtn.innerHTML = 'Evaluate <i class="fa-solid fa-bolt text-indigo-200"></i>';
+                verifyBtn.disabled = false;
             }
         }
+
+        loadDocuments();
     </script>
-
-    <!-- Fullscreen Multi-Page Artifact Carousel Modal -->
-    <div id="imageModal" class="fixed inset-0 bg-black/90 backdrop-blur-sm z-50 hidden opacity-0 transition-opacity duration-300 items-center justify-center p-4" onclick="if(event.target === this) closeModal()">
-        <!-- Close Button -->
-        <button onclick="closeModal()" class="absolute top-6 right-6 text-zinc-400 hover:text-white bg-zinc-900/80 border border-zinc-700/70 rounded-full w-10 h-10 flex items-center justify-center transition-colors z-10">
-            <i class="fa-solid fa-xmark text-lg"></i>
-        </button>
-
-        <!-- Page Counter Badge -->
-        <div id="modalCounter" class="hidden absolute top-6 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700/80 font-tech text-xs text-indigo-300 tracking-wider z-10">
-            1 / 1
-        </div>
-
-        <!-- Previous Slide Button -->
-        <button id="modalPrevBtn" onclick="stepModal(-1)" class="hidden absolute left-6 text-zinc-300 hover:text-white bg-zinc-900/80 hover:bg-indigo-600/80 border border-zinc-700/70 rounded-full w-11 h-11 items-center justify-center transition-all z-10">
-            <i class="fa-solid fa-chevron-left"></i>
-        </button>
-
-        <!-- Highlighted PDF Page Image -->
-        <img id="modalImage" src="" class="max-h-[90vh] max-w-[85vw] rounded-lg shadow-2xl border border-zinc-800 object-contain">
-
-        <!-- Next Slide Button -->
-        <button id="modalNextBtn" onclick="stepModal(1)" class="hidden absolute right-6 text-zinc-300 hover:text-white bg-zinc-900/80 hover:bg-indigo-600/80 border border-zinc-700/70 rounded-full w-11 h-11 items-center justify-center transition-all z-10">
-            <i class="fa-solid fa-chevron-right"></i>
-        </button>
-    </div>
 </body>
 </html>

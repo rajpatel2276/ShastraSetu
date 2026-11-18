@@ -10,7 +10,7 @@ import mimetypes
 import requests
 from dotenv import load_dotenv
 from pydantic import BaseModel
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, BackgroundTasks
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from qdrant_client import models
@@ -25,6 +25,9 @@ app = FastAPI(title="Debate RAG Engine")
 os.makedirs("data/images", exist_ok=True)
 os.makedirs("data/figures", exist_ok=True)
 app.mount("/data", StaticFiles(directory="data"), name="data")
+
+# Tracks background PDF ingestion jobs so large treatises never hit Cloudflare's 100s timeout
+INGESTION_TASKS: dict[str, dict] = {}
 
 
 class ArtifactRequest(BaseModel):
@@ -252,25 +255,66 @@ async def list_documents():
     return {"documents": files}
 
 
+def _run_background_ingestion(temp_path: str, original_filename: str, safe_filename: str):
+    """Executes ONNX CPU embedding in a background worker thread and cleans up temp upload."""
+    try:
+        vectors_created = ingest_pdf(temp_path, original_filename=original_filename)
+        INGESTION_TASKS[safe_filename] = {
+            "status": "complete",
+            "filename": original_filename,
+            "vectors": vectors_created
+        }
+    except Exception as e:
+        logging.error(f"Background Ingestion Error ({original_filename}): {str(e)}")
+        INGESTION_TASKS[safe_filename] = {
+            "status": "error",
+            "filename": original_filename,
+            "error": str(e)
+        }
+    finally:
+        if os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
+
+
 @app.post("/upload_pdf")
-async def upload_pdf(file: UploadFile = File(...)):
-    """Receives a PDF, saves it temporarily, and runs the vector embedding pipeline."""
-    if not file.filename.endswith('.pdf'):
+async def upload_pdf(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
+    """Saves uploaded PDF immediately and processes ONNX embeddings in the background."""
+    if not file.filename or not file.filename.lower().endswith('.pdf'):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
-    temp_path = f"temp_{file.filename}"
+    safe_filename = os.path.basename(file.filename).replace(' ', '_')
+    temp_path = f"temp_{int(time.time())}_{safe_filename}"
+
     try:
         with open(temp_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
 
-        vectors_created = ingest_pdf(temp_path, original_filename=file.filename)
-        return {"status": "success", "vectors": vectors_created}
+        INGESTION_TASKS[safe_filename] = {
+            "status": "processing",
+            "filename": file.filename,
+            "vectors": 0
+        }
+        background_tasks.add_task(_run_background_ingestion, temp_path, file.filename, safe_filename)
+        return {
+            "status": "processing",
+            "filename": file.filename,
+            "safe_filename": safe_filename,
+            "message": "PDF uploaded. Background ONNX embedding started."
+        }
     except Exception as e:
-        logging.error(f"Ingestion Error: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
-    finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
+        logging.error(f"Upload Save Error: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/ingestion_status")
+async def ingestion_status():
+    """Returns active and recently completed background PDF ingestion jobs."""
+    return {"tasks": INGESTION_TASKS}
 
 
 @app.delete("/documents/{filename}")
@@ -307,6 +351,7 @@ async def delete_document(filename: str):
                     except OSError:
                         pass
 
+        INGESTION_TASKS.pop(filename, None)
         print(f"🗑️ Successfully deleted {filename} and purged its vectors & figures.")
         return {"status": "success", "message": f"Deleted {filename}"}
     except Exception as e:
