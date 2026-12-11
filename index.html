@@ -30,7 +30,7 @@
 </head>
 <body class="min-h-screen flex flex-col md:flex-row">
 
-    <!-- Left Sidebar: Knowledge Base Manager -->
+    <!-- Left Sidebar: Knowledge Base Manager & Scope Filter -->
     <aside class="w-full md:w-80 bg-[#0d0d10] border-b md:border-b-0 md:border-r border-zinc-800/80 p-5 flex flex-col justify-between shrink-0">
         <div>
             <div class="flex items-center gap-2.5 mb-6">
@@ -57,11 +57,15 @@
                 <div id="uploadStatus" class="mt-2 text-xs font-tech text-zinc-400 hidden"></div>
             </div>
 
-            <!-- Active Documents List -->
+            <!-- Active Documents Scope Filter List -->
             <div>
                 <div class="flex items-center justify-between mb-2">
-                    <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Active Sources</span>
-                    <span id="docCount" class="text-[11px] font-tech px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">0</span>
+                    <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Source Scope</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="toggleAllDocs(true)" class="text-[10px] font-tech text-indigo-400 hover:text-indigo-300 cursor-pointer">All</button>
+                        <span class="text-zinc-700 text-[10px]">|</span>
+                        <span id="docCount" class="text-[11px] font-tech px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">0/0</span>
+                    </div>
                 </div>
                 <div id="documentList" class="space-y-1.5 max-h-72 overflow-y-auto pr-1">
                     <p class="text-xs text-zinc-500 italic">Loading sources...</p>
@@ -82,20 +86,35 @@
         <!-- Claim Input Card -->
         <div class="bg-[#0d0d10] border border-zinc-800/80 rounded-xl p-5 mb-6 shadow-lg">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-                <label for="claimInput" class="text-xs font-bold uppercase tracking-widest text-indigo-400">
-                    Claim Under Cross-Examination
-                </label>
+                <div class="flex items-center gap-2.5">
+                    <label for="claimInput" class="text-xs font-bold uppercase tracking-widest text-indigo-400">
+                        Claim Under Cross-Examination
+                    </label>
+                    <span id="scopeBadge" class="text-[11px] font-tech px-2 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800">
+                        All Sources
+                    </span>
+                    <span id="threadBadge" class="hidden text-[11px] font-tech px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                        Turn 1
+                    </span>
+                </div>
 
-                <!-- Gated Web Search Toggle -->
-                <label class="inline-flex items-center gap-2 cursor-pointer select-none bg-zinc-900/90 border border-zinc-800 px-3 py-1.5 rounded-lg">
-                    <input id="webSearchToggle" type="checkbox" class="sr-only peer">
-                    <div class="w-8 h-4 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-indigo-600"></div>
-                    <span class="text-xs font-tech text-zinc-300">Allow Web Fallback</span>
-                </label>
+                <div class="flex items-center gap-2">
+                    <button id="resetThreadBtn" type="button" onclick="resetDebateThread()"
+                        class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700/80 text-xs font-tech transition-colors cursor-pointer">
+                        <i class="fa-solid fa-rotate-left text-[11px]"></i> New Thread
+                    </button>
+
+                    <!-- Gated Web Search Toggle -->
+                    <label class="inline-flex items-center gap-2 cursor-pointer select-none bg-zinc-900/90 border border-zinc-800 px-3 py-1.5 rounded-lg">
+                        <input id="webSearchToggle" type="checkbox" class="sr-only peer">
+                        <div class="w-8 h-4 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all relative peer-checked:bg-indigo-600"></div>
+                        <span class="text-xs font-tech text-zinc-300">Allow Web Fallback</span>
+                    </label>
+                </div>
             </div>
 
             <div class="flex flex-col sm:flex-row gap-3">
-                <textarea id="claimInput" rows="2" placeholder="Enter a factual claim to cross-examine across your uploaded documents..."
+                <textarea id="claimInput" rows="2" placeholder="Enter a factual claim to cross-examine across your selected documents..."
                     class="flex-1 bg-zinc-950 border border-zinc-800 focus:border-indigo-500/70 focus:outline-none rounded-lg p-3 text-sm text-zinc-100 placeholder-zinc-600 resize-none"
                     onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();submitClaim();}"></textarea>
                 <button id="verifyBtn" type="button" onclick="submitClaim()"
@@ -105,11 +124,17 @@
             </div>
         </div>
 
+        <!-- Prior Cross-Examination Thread Timeline -->
+        <div id="threadHistoryContainer" class="hidden mb-6 space-y-2.5"></div>
+
+        <!-- Grounding & Latency Telemetry Bar -->
+        <div id="telemetryBar" class="hidden mb-5 bg-[#0d0d10] border border-zinc-800/80 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px] font-tech text-zinc-400"></div>
+
         <!-- Streaming Output & Visual Artifacts -->
         <div id="outputContainer" class="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1">
             <div id="verdictColumn" class="lg:col-span-2 space-y-4">
                 <div class="bg-[#0d0d10] border border-zinc-800/80 rounded-xl p-8 text-center text-zinc-500 text-sm">
-                    Upload PDF treatises in the sidebar and submit a claim to begin cross-document synthesis.
+                    Select one or more PDF treatises in the sidebar and submit a claim to begin verification.
                 </div>
             </div>
 
@@ -155,11 +180,173 @@
         let artifactLookup = {};
         let lastEvaluation = null;
         let activePollTimer = null;
+        let debateHistory = [];
+        let allAvailableDocs = [];
+        let selectedDocs = new Set();
 
         function escapeHtml(str) {
             const div = document.createElement("div");
             div.textContent = str;
             return div.innerHTML;
+        }
+
+        function updateScopeIndicators() {
+            const countEl = document.getElementById("docCount");
+            const scopeBadge = document.getElementById("scopeBadge");
+            countEl.textContent = `${selectedDocs.size}/${allAvailableDocs.length}`;
+
+            if (!allAvailableDocs.length || selectedDocs.size === allAvailableDocs.length) {
+                scopeBadge.textContent = `All Sources (${allAvailableDocs.length})`;
+                scopeBadge.className = "text-[11px] font-tech px-2 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800";
+            } else if (selectedDocs.size === 1) {
+                const onlyDoc = Array.from(selectedDocs)[0];
+                scopeBadge.textContent = `Single: ${onlyDoc.slice(0, 24)}${onlyDoc.length > 24 ? "..." : ""}`;
+                scopeBadge.className = "text-[11px] font-tech px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30";
+            } else if (selectedDocs.size === 0) {
+                scopeBadge.textContent = "0 Sources Selected";
+                scopeBadge.className = "text-[11px] font-tech px-2 py-0.5 rounded bg-red-500/15 text-red-300 border border-red-500/30";
+            } else {
+                scopeBadge.textContent = `Scoped (${selectedDocs.size}/${allAvailableDocs.length})`;
+                scopeBadge.className = "text-[11px] font-tech px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+            }
+        }
+
+        function toggleDocSelection(docName, isChecked) {
+            if (isChecked) {
+                selectedDocs.add(docName);
+            } else {
+                selectedDocs.delete(docName);
+            }
+            updateScopeIndicators();
+        }
+
+        function toggleAllDocs(selectAll) {
+            if (selectAll) {
+                selectedDocs = new Set(allAvailableDocs);
+            } else {
+                selectedDocs.clear();
+            }
+            renderDocumentList();
+            updateScopeIndicators();
+        }
+
+        function renderDocumentList() {
+            const listEl = document.getElementById("documentList");
+            if (!allAvailableDocs.length) {
+                listEl.innerHTML = `<p class="text-xs text-zinc-500 italic">No PDFs indexed yet.</p>`;
+                return;
+            }
+
+            listEl.innerHTML = allAvailableDocs.map(doc => {
+                const checked = selectedDocs.has(doc) ? "checked" : "";
+                const safeDocAttr = escapeHtml(doc);
+                return `
+                    <div class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800/80 rounded-lg px-2.5 py-2 text-xs group gap-2">
+                        <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer select-none" title="${safeDocAttr}">
+                            <input type="checkbox" ${checked}
+                                onchange="toggleDocSelection(decodeURIComponent('${encodeURIComponent(doc)}'), this.checked)"
+                                class="accent-indigo-500 rounded cursor-pointer shrink-0">
+                            <span class="truncate text-zinc-200 font-tech">
+                                <i class="fa-regular fa-file-pdf text-indigo-400 mr-1"></i>${safeDocAttr}
+                            </span>
+                        </label>
+                        <button type="button" onclick="deleteDocument('${encodeURIComponent(doc)}')" title="Delete source"
+                            class="text-zinc-500 hover:text-red-400 transition-colors cursor-pointer shrink-0">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                `;
+            }).join("");
+        }
+
+        function renderTelemetryBar(telemetry, artifactCount = null) {
+            const bar = document.getElementById("telemetryBar");
+            if (!telemetry) {
+                bar.classList.add("hidden");
+                return;
+            }
+            const topScore = telemetry.top_rerank_score !== null && telemetry.top_rerank_score !== undefined
+                ? `${telemetry.top_rerank_score}`
+                : "N/A";
+            const chunks = telemetry.chunks_retrieved ?? 0;
+            const figs = telemetry.figures_retrieved ?? 0;
+            const ttft = telemetry.ttft_s ?? "-";
+            const total = telemetry.total_s ?? "-";
+            const boxInfo = artifactCount !== null
+                ? `<span><i class="fa-solid fa-highlighter text-amber-400 mr-1"></i>Verified Pages: <strong class="text-zinc-200">${artifactCount}</strong></span>`
+                : "";
+
+            bar.classList.remove("hidden");
+            bar.innerHTML = `
+                <div class="flex flex-wrap items-center gap-4">
+                    <span><i class="fa-solid fa-gauge-high text-indigo-400 mr-1"></i>Top Rerank: <strong class="text-zinc-200">${topScore}</strong></span>
+                    <span><i class="fa-solid fa-layer-group text-emerald-400 mr-1"></i>Evidence: <strong class="text-zinc-200">${chunks} chunks, ${figs} figs</strong></span>
+                    ${boxInfo}
+                </div>
+                <div class="flex items-center gap-3 text-zinc-500">
+                    <span>TTFT: <strong class="text-zinc-300">${ttft}s</strong></span>
+                    <span>Total: <strong class="text-zinc-300">${total}s</strong></span>
+                </div>
+            `;
+        }
+
+        function renderThreadTimeline() {
+            const container = document.getElementById("threadHistoryContainer");
+            const badge = document.getElementById("threadBadge");
+            const resetBtn = document.getElementById("resetThreadBtn");
+            const claimInput = document.getElementById("claimInput");
+
+            if (!debateHistory.length) {
+                container.classList.add("hidden");
+                container.innerHTML = "";
+                badge.classList.add("hidden");
+                resetBtn.classList.add("hidden");
+                resetBtn.classList.remove("inline-flex");
+                claimInput.placeholder = "Enter a factual claim to cross-examine across your selected documents...";
+                return;
+            }
+
+            badge.textContent = `${debateHistory.length} Prior Turn${debateHistory.length > 1 ? "s" : ""}`;
+            badge.classList.remove("hidden");
+            resetBtn.classList.remove("hidden");
+            resetBtn.classList.add("inline-flex");
+            claimInput.placeholder = "Ask a follow-up question or challenge the previous verdict...";
+
+            container.classList.remove("hidden");
+            container.innerHTML = `
+                <details class="bg-[#0d0d10] border border-zinc-800/80 rounded-xl p-4" open>
+                    <summary class="text-xs font-bold uppercase tracking-widest text-zinc-400 cursor-pointer select-none flex items-center justify-between">
+                        <span><i class="fa-solid fa-comments text-indigo-400 mr-1.5"></i> Prior Cross-Examination Rounds (${debateHistory.length})</span>
+                        <span class="text-[10px] font-tech text-zinc-500">Click to collapse/expand</span>
+                    </summary>
+                    <div class="mt-3 space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                        ${debateHistory.map((turn, i) => `
+                            <div class="bg-zinc-950/90 border border-zinc-800/70 rounded-lg p-3 text-xs">
+                                <div class="font-semibold text-indigo-300 mb-1">
+                                    <span class="font-tech text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 mr-1.5">R${i + 1}</span>
+                                    ${escapeHtml(turn.claim)}
+                                </div>
+                                <div class="font-tech text-[11px] text-zinc-400 whitespace-pre-wrap line-clamp-3">${escapeHtml(turn.verdictSummary)}</div>
+                            </div>
+                        `).join("")}
+                    </div>
+                </details>
+            `;
+        }
+
+        function resetDebateThread() {
+            debateHistory = [];
+            lastEvaluation = null;
+            currentArtifacts = [];
+            artifactLookup = {};
+            renderThreadTimeline();
+            document.getElementById("telemetryBar").classList.add("hidden");
+            document.getElementById("verdictColumn").innerHTML = `
+                <div class="bg-[#0d0d10] border border-zinc-800/80 rounded-xl p-8 text-center text-zinc-500 text-sm">
+                    Started a fresh cross-examination thread. Submit a claim to begin.
+                </div>
+            `;
+            document.getElementById("imageGallery").innerHTML = `<p class="text-xs text-zinc-600 font-tech">Highlighted PDF pages will render here.</p>`;
         }
 
         function linkifyCitations(el) {
@@ -204,30 +391,25 @@
             if (e.key === "Escape") closeModal();
         });
 
-        async function loadDocuments() {
+        async function loadDocuments(autoSelectNew = true) {
             try {
                 const res = await fetch("/documents");
                 const data = await res.json();
                 const docs = data.documents || [];
-                const listEl = document.getElementById("documentList");
-                document.getElementById("docCount").textContent = docs.length;
+                const prevSet = new Set(allAvailableDocs);
+                allAvailableDocs = docs;
 
-                if (!docs.length) {
-                    listEl.innerHTML = `<p class="text-xs text-zinc-500 italic">No PDFs indexed yet.</p>`;
-                    return;
+                // Keep existing user selections; auto-select any newly uploaded PDFs
+                const updatedSelection = new Set();
+                for (const d of docs) {
+                    if (selectedDocs.has(d) || (autoSelectNew && !prevSet.has(d))) {
+                        updatedSelection.add(d);
+                    }
                 }
+                selectedDocs = updatedSelection;
 
-                listEl.innerHTML = docs.map(doc => `
-                    <div class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800/80 rounded-lg px-3 py-2 text-xs group">
-                        <span class="truncate text-zinc-200 font-tech pr-2" title="${escapeHtml(doc)}">
-                            <i class="fa-regular fa-file-pdf text-indigo-400 mr-1.5"></i>${escapeHtml(doc)}
-                        </span>
-                        <button type="button" onclick="deleteDocument('${encodeURIComponent(doc)}')" title="Delete source"
-                            class="text-zinc-500 hover:text-red-400 transition-colors cursor-pointer shrink-0">
-                            <i class="fa-solid fa-trash-can"></i>
-                        </button>
-                    </div>
-                `).join("");
+                renderDocumentList();
+                updateScopeIndicators();
             } catch (err) {
                 console.error("Failed to load documents:", err);
             }
@@ -251,7 +433,7 @@
                         clearInterval(activePollTimer);
                         activePollTimer = null;
                         statusEl.innerHTML = `<span class="text-emerald-400"><i class="fa-solid fa-check mr-1"></i> Indexed ${task.vectors} vectors for "${escapeHtml(displayFilename)}"</span>`;
-                        await loadDocuments();
+                        await loadDocuments(true);
                     } else if (task.status === "error") {
                         clearInterval(activePollTimer);
                         activePollTimer = null;
@@ -288,7 +470,7 @@
                     pollIngestionStatus(data.safe_filename, file.name);
                 } else {
                     statusEl.innerHTML = `<span class="text-emerald-400">Indexed ${data.vectors} vectors!</span>`;
-                    await loadDocuments();
+                    await loadDocuments(true);
                 }
             } catch (err) {
                 statusEl.innerHTML = `<span class="text-red-400">Upload error: ${escapeHtml(err.message)}</span>`;
@@ -301,7 +483,10 @@
             const filename = decodeURIComponent(encodedFilename);
             try {
                 const res = await fetch(`/documents/${encodedFilename}`, { method: "DELETE" });
-                if (res.ok) await loadDocuments();
+                if (res.ok) {
+                    selectedDocs.delete(filename);
+                    await loadDocuments(false);
+                }
             } catch (err) {
                 console.error("Delete failed:", err);
             }
@@ -310,20 +495,26 @@
         function exportDebateReport() {
             if (!lastEvaluation) return;
 
-            const { claim, allowWebSearch, fullText, artifacts, timestamp } = lastEvaluation;
+            const { claim, allowWebSearch, scopedDocs, fullText, artifacts, telemetry, timestamp } = lastEvaluation;
             const artifactSection = (artifacts && artifacts.length > 0)
                 ? "\n\n### VISUAL ARTIFACTS\n" + artifacts.map((a, i) => `- Slide ${i + 1}: \`${a.doc_name}\` (Page ${a.page}) -> \`${a.url}\``).join("\n")
+                : "";
+            const telemetryLine = telemetry
+                ? `- **Telemetry:** Top Rerank \`${telemetry.top_rerank_score ?? "N/A"}\` | Chunks \`${telemetry.chunks_retrieved}\` | Figs \`${telemetry.figures_retrieved}\` | Latency \`${telemetry.total_s}s\``
                 : "";
 
             const mdContent = [
                 `# Debate RAG Verification Report`,
                 `- **Timestamp:** ${timestamp}`,
                 `- **Mode:** ${allowWebSearch ? "Hybrid (Local PDFs + Web Fallback)" : "Strict Local PDF Verification"}`,
+                `- **Scoped Sources:** ${scopedDocs.join(", ") || "None"}`,
+                `- **Thread Round:** ${debateHistory.length}`,
+                telemetryLine,
                 `- **Claim:** "${claim}"`,
                 `\n---\n`,
                 fullText.trim(),
                 artifactSection
-            ].join("\n");
+            ].filter(Boolean).join("\n");
 
             const blob = new Blob([mdContent], { type: "text/markdown;charset=utf-8" });
             const url = URL.createObjectURL(blob);
@@ -355,14 +546,29 @@
             if (!claim) return;
 
             const allowWebSearch = document.getElementById("webSearchToggle").checked;
+            if (selectedDocs.size === 0 && !allowWebSearch) {
+                alert("Please select at least one PDF source in the sidebar (or enable Allow Web Fallback).");
+                return;
+            }
+
+            renderThreadTimeline();
+
             const verifyBtn = document.getElementById("verifyBtn");
             const outputDiv = document.getElementById("verdictColumn");
             const gallery = document.getElementById("imageGallery");
+            const scopedList = Array.from(selectedDocs);
+
+            const payloadHistory = debateHistory.map(t => ({
+                claim: t.claim,
+                verdict: t.verdictSummary
+            }));
 
             verifyBtn.disabled = true;
+            claimInput.value = "";
             currentArtifacts = [];
             artifactLookup = {};
-            gallery.innerHTML = `<p class="text-xs text-zinc-500 font-tech animate-pulse">Scanning documents & figures...</p>`;
+            document.getElementById("telemetryBar").classList.add("hidden");
+            gallery.innerHTML = `<p class="text-xs text-zinc-500 font-tech animate-pulse">Scanning ${scopedList.length} selected source(s)...</p>`;
 
             outputDiv.innerHTML = `
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -402,7 +608,12 @@
                 const response = await fetch("/evaluate_claim", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ claim, allow_web_search: allowWebSearch })
+                    body: JSON.stringify({
+                        claim,
+                        allow_web_search: allowWebSearch,
+                        history: payloadHistory,
+                        allowed_docs: scopedList
+                    })
                 });
 
                 const reader = response.body.getReader();
@@ -434,16 +645,28 @@
                             verdictEl.innerHTML = `<span class="text-red-400">${escapeHtml(data.content)}</span>`;
                         } else if (data.type === "complete") {
                             document.querySelector(".animate-pulse")?.classList.remove("animate-pulse");
-                            const finalSections = parseSections(data.full_text || accumulatedText);
+                            const finalFullText = data.full_text || accumulatedText;
+                            const finalSections = parseSections(finalFullText);
                             if (finalSections.supporting) supportEl.textContent = finalSections.supporting;
                             if (finalSections.refuting) refuteEl.textContent = finalSections.refuting;
                             if (finalSections.verdict) verdictEl.textContent = finalSections.verdict;
 
+                            const telemetryData = data.telemetry || null;
+                            renderTelemetryBar(telemetryData, null);
+
+                            debateHistory.push({
+                                claim: claim,
+                                verdictSummary: finalSections.verdict || finalFullText.slice(0, 300)
+                            });
+                            renderThreadTimeline();
+
                             lastEvaluation = {
                                 claim: claim,
                                 allowWebSearch: allowWebSearch,
-                                fullText: data.full_text || accumulatedText,
+                                scopedDocs: scopedList,
+                                fullText: finalFullText,
                                 artifacts: [],
+                                telemetry: telemetryData,
                                 timestamp: new Date().toISOString()
                             };
 
@@ -456,9 +679,12 @@
                             fetch("/generate_artifact", {
                                 method: "POST",
                                 headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ full_text: data.full_text, metadata: data.metadata })
+                                body: JSON.stringify({ full_text: finalFullText, metadata: data.metadata })
                             }).then(res => res.json()).then(imgData => {
                                 artifactLookup = {};
+                                const renderedCount = (imgData.image_context || []).length;
+                                renderTelemetryBar(telemetryData, renderedCount);
+
                                 if (imgData.artifacts) {
                                     if (lastEvaluation) lastEvaluation.artifacts = imgData.artifacts;
                                     imgData.artifacts.forEach((art, idx) => {
@@ -499,7 +725,7 @@
             }
         }
 
-        loadDocuments();
+        loadDocuments(true);
     </script>
 </body>
 </html>

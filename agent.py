@@ -4,7 +4,7 @@ import base64
 import mimetypes
 import pymupdf
 import requests
-from typing import TypedDict, List
+from typing import TypedDict, List, Optional
 from langgraph.graph import StateGraph, END
 from ddgs import DDGS
 from retrieve import search_evidence
@@ -76,13 +76,47 @@ def call_gemini(prompt: str, image_paths: List[str] = None) -> str:
 class AgentState(TypedDict):
     claim: str
     allow_web_search: bool
+    history: List[dict]
+    allowed_docs: Optional[List[str]]
     text_context: List[str]
     web_context: List[str]
     retrieved_metadata: List[dict]
     image_context: List[str]
+    retrieval_stats: dict
     needs_web_search: bool
     final_prompt: str
     final_response: str
+
+
+def _build_retrieval_query(claim: str, history: List[dict]) -> str:
+    """Enriches follow-up queries with immediate prior turn context for better vector/BM25 recall."""
+    if not history:
+        return claim
+    last_turn = history[-1]
+    prev_claim = str(last_turn.get("claim", "")).strip()
+    if not prev_claim:
+        return claim
+    return f"{claim} (Follow-up context: {prev_claim[:220]})"
+
+
+def _format_debate_history(history: List[dict], max_turns: int = 4) -> str:
+    """Formats the most recent cross-examination turns into a compact prompt block."""
+    if not history:
+        return ""
+    recent = history[-max_turns:]
+    blocks = []
+    for idx, turn in enumerate(recent, start=max(1, len(history) - len(recent) + 1)):
+        t_claim = str(turn.get("claim", "")).strip()
+        t_verdict = str(turn.get("verdict", "")).strip()
+        if t_claim:
+            blocks.append(f"Turn {idx} Claim: {t_claim}\nTurn {idx} Synthesis:\n{t_verdict}")
+    if not blocks:
+        return ""
+    return (
+        "\n### PRIOR CROSS-EXAMINATION THREAD (Use for resolving follow-up references; still cite new evidence strictly from context below):\n"
+        + "\n\n---\n".join(blocks)
+        + "\n"
+    )
 
 
 def generate_highlighted_citation(text_chunk, page_num, output_filename, source_pdf):
@@ -151,13 +185,16 @@ def generate_highlighted_citation(text_chunk, page_num, output_filename, source_
 
 # 3. Define Workflow Nodes
 def retrieve_node(state: AgentState):
-    """Retrieves top text chunks and matching embedded figures across all active documents in Qdrant."""
-    text_hits = search_evidence(state["claim"], limit_per_doc=5, item_type="text")
-    image_hits = search_evidence(state["claim"], limit_per_doc=2, item_type="image")[:2]
+    """Retrieves top text chunks and matching embedded figures across scoped documents in Qdrant."""
+    allowed_docs = state.get("allowed_docs")
+    retrieval_query = _build_retrieval_query(state["claim"], state.get("history", []))
+    text_hits = search_evidence(retrieval_query, limit_per_doc=5, item_type="text", allowed_docs=allowed_docs)
+    image_hits = search_evidence(retrieval_query, limit_per_doc=2, item_type="image", allowed_docs=allowed_docs)[:2]
 
     texts = []
     metadata = []
     image_paths = []
+    rerank_scores = []
 
     print("\n--- 🔍 DEBUG: CONTEXT SENT TO LLM ---")
     for hit in text_hits:
@@ -166,15 +203,19 @@ def retrieve_node(state: AgentState):
         page_num = payload.get("page", "?")
         source_pdf = payload.get("source_file", "")
         doc_name = os.path.basename(source_pdf) if source_pdf else "Unknown Document"
+        score = payload.get("_rerank_score")
+        if score is not None:
+            rerank_scores.append(float(score))
 
-        print(f"Loaded chunk from: {doc_name} (Page {page_num})")
+        print(f"Loaded chunk from: {doc_name} (Page {page_num}, score={score})")
         texts.append(f"Source: [{doc_name}, Page {page_num}]\nContent: {chunk}\n")
 
         metadata.append({
             "page": page_num,
             "source": source_pdf,
             "chunk": chunk,
-            "doc_name": doc_name
+            "doc_name": doc_name,
+            "rerank_score": score
         })
 
     for hit in image_hits:
@@ -187,6 +228,9 @@ def retrieve_node(state: AgentState):
         source_pdf = payload.get("source_file", "")
         doc_name = os.path.basename(source_pdf) if source_pdf else "Unknown Document"
         fig_context = payload.get("content", "")
+        score = payload.get("_rerank_score")
+        if score is not None:
+            rerank_scores.append(float(score))
 
         print(f"Loaded figure from: {doc_name} (Page {page_num}) -> {fig_path}")
         image_paths.append(fig_path)
@@ -198,15 +242,24 @@ def retrieve_node(state: AgentState):
             "page": page_num,
             "source": source_pdf,
             "chunk": fig_context,
-            "doc_name": doc_name
+            "doc_name": doc_name,
+            "rerank_score": score
         })
     print("--------------------------------------\n")
+
+    stats = {
+        "chunks_retrieved": len(text_hits),
+        "figures_retrieved": len(image_paths),
+        "top_rerank_score": round(max(rerank_scores), 2) if rerank_scores else None,
+        "scoped_docs": allowed_docs if allowed_docs is not None else "ALL"
+    }
 
     return {
         "text_context": texts,
         "web_context": [],
         "retrieved_metadata": metadata,
-        "image_context": image_paths
+        "image_context": image_paths,
+        "retrieval_stats": stats
     }
 
 
@@ -254,14 +307,22 @@ def web_search_node(state: AgentState):
 
 
 def generate_verdict_node(state: AgentState):
-    """Builds the deterministic prompt from isolated PDF (text + attached figures) and optional Web contexts."""
+    """Builds the deterministic prompt from isolated PDF (text + attached figures), debate history, and optional Web contexts."""
     claim = state["claim"]
     doc_context = "\n\n".join(state.get("text_context", []))
     web_context = "\n\n".join(state.get("web_context", []))
     attached_images = state.get("image_context", [])
+    history_section = _format_debate_history(state.get("history", []))
+    allowed_docs = state.get("allowed_docs")
 
     if not doc_context.strip():
-        doc_context = "No relevant evidence found in uploaded PDF documents."
+        doc_context = "No relevant evidence found in the selected PDF documents."
+
+    scope_instruction = (
+        f"1. Evaluate the claim strictly against the selected source document ({allowed_docs[0]})."
+        if allowed_docs and len(allowed_docs) == 1
+        else "1. You MUST cross-reference evidence from different source files if they are present in the context (e.g., comparing [test1.pdf] with [test2.pdf])."
+    )
 
     visual_note = ""
     if attached_images:
@@ -278,10 +339,10 @@ def generate_verdict_node(state: AgentState):
 """
 
     prompt = f"""You are an elite, impartial RAG Validation Engine.
-Your task is to evaluate the CLAIM against the provided MULTI-DOCUMENT CONTEXT.
+Your task is to evaluate the CLAIM against the provided DOCUMENT CONTEXT.
 
 CRITICAL INSTRUCTIONS:
-1. You MUST cross-reference evidence from different source files if they are present in the context (e.g., comparing [test1.pdf] with [test2.pdf]).
+{scope_instruction}
 2. Quote exactly from the text (or state the exact figure metric) and cite PDF sources using this exact format: [filename.pdf, Page X]. Never invent filenames or page numbers.
 3. Identify if the claim is SUPPORTED, REFUTED, or INCONCLUSIVE based strictly on the provided context. If no context supports or refutes the claim, output INCONCLUSIVE.
 4. Output your response EXACTLY in this strict format:
@@ -296,7 +357,7 @@ CRITICAL INSTRUCTIONS:
 [SUPPORTED/REFUTED/INCONCLUSIVE]. A concise 1-sentence synthesis comparing the findings across the documents.
 
 CLAIM: {claim}
-{visual_note}
+{history_section}{visual_note}
 ### UPLOADED DOCUMENT CONTEXT:
 {doc_context}
 {web_section}"""
@@ -341,15 +402,23 @@ workflow.add_edge("generate_verdict", END)
 app = workflow.compile()
 
 
-def run_debate_agent(claim: str, allow_web_search: bool = False) -> dict:
+def run_debate_agent(
+    claim: str,
+    allow_web_search: bool = False,
+    history: List[dict] = None,
+    allowed_docs: List[str] = None
+) -> dict:
     """Entry point for the FastAPI backend to execute the LangGraph."""
     initial_state = {
         "claim": claim,
         "allow_web_search": allow_web_search,
+        "history": history or [],
+        "allowed_docs": allowed_docs,
         "text_context": [],
         "web_context": [],
         "retrieved_metadata": [],
         "image_context": [],
+        "retrieval_stats": {},
         "needs_web_search": False,
         "final_prompt": "",
         "final_response": ""
@@ -358,5 +427,6 @@ def run_debate_agent(claim: str, allow_web_search: bool = False) -> dict:
     return {
         "verdict": output["final_response"],
         "retrieved_images": output["image_context"],
-        "retrieved_texts": output["text_context"]
+        "retrieved_texts": output["text_context"],
+        "retrieval_stats": output.get("retrieval_stats", {})
     }

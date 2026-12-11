@@ -142,9 +142,18 @@ def _build_filter(doc_path: str | None = None, item_type: str | None = None) -> 
     return Filter(must=conditions) if conditions else None
 
 
-def search_evidence(query: str, limit_per_doc: int = 5, item_type: str | None = None):
-    """Three-Stage Multimodal Hybrid RAG: Dense + Full-Chunk BM25 -> RRF Fusion -> Cross-Encoder Reranking."""
+def search_evidence(
+    query: str,
+    limit_per_doc: int = 5,
+    item_type: str | None = None,
+    allowed_docs: list[str] | None = None
+):
+    """Three-Stage Multimodal Hybrid RAG with optional per-document scope filtering."""
     if not client.collection_exists(collection_name):
+        return []
+
+    # If caller explicitly passed an empty list [], user unchecked all documents
+    if allowed_docs is not None and len(allowed_docs) == 0:
         return []
 
     query_vector = embed_query(query)
@@ -153,7 +162,14 @@ def search_evidence(query: str, limit_per_doc: int = 5, item_type: str | None = 
     pdf_dir = "data/pdfs"
     active_docs = []
     if os.path.exists(pdf_dir):
-        active_docs = [os.path.join(pdf_dir, f) for f in os.listdir(pdf_dir) if f.endswith(".pdf")]
+        all_files = [f for f in os.listdir(pdf_dir) if f.endswith(".pdf")]
+        if allowed_docs is not None:
+            allowed_set = {os.path.basename(d) for d in allowed_docs}
+            all_files = [f for f in all_files if f in allowed_set]
+        active_docs = [os.path.join(pdf_dir, f) for f in all_files]
+
+    if allowed_docs is not None and not active_docs:
+        return []
 
     fused_candidates = []
 
@@ -221,11 +237,14 @@ def search_evidence(query: str, limit_per_doc: int = 5, item_type: str | None = 
     scores = reranker.predict(pairs)
 
     min_score = -10.2 if item_type == "image" else -9.5
-    scored_points = [
-        (float(score), point)
-        for score, point in zip(scores, unique_points)
-        if float(score) > min_score
-    ]
+    scored_points = []
+    for score, point in zip(scores, unique_points):
+        f_score = float(score)
+        if f_score > min_score:
+            if getattr(point, "payload", None) is not None:
+                point.payload["_rerank_score"] = round(f_score, 3)
+            scored_points.append((f_score, point))
+
     if not scored_points:
         return []
 
@@ -233,7 +252,7 @@ def search_evidence(query: str, limit_per_doc: int = 5, item_type: str | None = 
         scored_points.sort(key=lambda x: x[0], reverse=True)
         return [point for _, point in scored_points[:limit_per_doc]]
 
-    per_doc_cap = 3 if len(active_docs) <= 2 else max(2, limit_per_doc // len(active_docs))
+    per_doc_cap = 4 if len(active_docs) == 1 else (3 if len(active_docs) == 2 else max(2, limit_per_doc // len(active_docs)))
     balanced_scored = []
     for doc_path in active_docs:
         doc_items = [

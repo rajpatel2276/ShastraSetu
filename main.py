@@ -8,6 +8,7 @@ import asyncio
 import logging
 import mimetypes
 import requests
+from typing import Optional
 from dotenv import load_dotenv
 from pydantic import BaseModel
 from fastapi import FastAPI, HTTPException, UploadFile, File, BackgroundTasks
@@ -38,6 +39,8 @@ class ArtifactRequest(BaseModel):
 class ClaimRequest(BaseModel):
     claim: str
     allow_web_search: bool = False
+    history: list[dict] = []
+    allowed_docs: Optional[list[str]] = None
 
 
 class VerdictResponse(BaseModel):
@@ -67,15 +70,21 @@ def _build_gemini_parts(prompt: str, image_paths: list[str]) -> list[dict]:
 async def evaluate_claim(request: ClaimRequest):
     server_start = time.time()
     print("\n=== 🔍 BACKEND PROFILING STARTED ===")
-    print("⏳ [PROFILE] Executing LangGraph (Qdrant Retrieval)...")
+    print(
+        f"⏳ [PROFILE] Executing LangGraph | History turns: {len(request.history)} "
+        f"| Scope: {request.allowed_docs if request.allowed_docs is not None else 'ALL'}..."
+    )
 
     initial_state = {
         "claim": request.claim,
         "allow_web_search": request.allow_web_search,
+        "history": request.history,
+        "allowed_docs": request.allowed_docs,
         "text_context": [],
         "web_context": [],
         "retrieved_metadata": [],
         "image_context": [],
+        "retrieval_stats": {},
         "needs_web_search": False,
         "final_prompt": "",
         "final_response": ""
@@ -88,6 +97,7 @@ async def evaluate_claim(request: ClaimRequest):
     metadata = output_state.get("retrieved_metadata", [])
     prompt = output_state["final_prompt"]
     retrieved_figures = output_state.get("image_context", [])
+    retrieval_stats = output_state.get("retrieval_stats", {})
 
     def event_generator():
         try:
@@ -108,7 +118,7 @@ async def evaluate_claim(request: ClaimRequest):
             }
 
             llm_start = time.time()
-            ttft_measured = False
+            ttft_val = None
             full_text = ""
 
             with requests.post(url, headers={"Content-Type": "application/json"}, json=payload, stream=True, timeout=(10, 60)) as res:
@@ -134,19 +144,23 @@ async def evaluate_claim(request: ClaimRequest):
                                     if res_parts:
                                         text_chunk = res_parts[0].get("text", "")
 
-                                        if not ttft_measured:
-                                            ttft = time.time() - llm_start
-                                            print(f"✅ [PROFILE] Gemini REST TTFT (Time to First Token): {ttft:.2f} seconds.")
-                                            ttft_measured = True
+                                        if ttft_val is None:
+                                            ttft_val = round(time.time() - server_start, 2)
+                                            print(f"✅ [PROFILE] Gemini REST TTFT: {ttft_val:.2f} seconds.")
 
                                         full_text += text_chunk
                                         yield f"data: {json.dumps({'type': 'chunk', 'content': text_chunk})}\n\n"
                             except Exception:
                                 pass
 
-                total_llm = time.time() - llm_start
-                print(f"✅ [PROFILE] Total Stream Complete in {total_llm:.2f} seconds.\n")
-                yield f"data: {json.dumps({'type': 'complete', 'metadata': metadata, 'full_text': full_text})}\n\n"
+                total_elapsed = round(time.time() - server_start, 2)
+                print(f"✅ [PROFILE] Total Stream Complete in {total_elapsed:.2f} seconds.\n")
+                telemetry = {
+                    **retrieval_stats,
+                    "ttft_s": ttft_val or total_elapsed,
+                    "total_s": total_elapsed
+                }
+                yield f"data: {json.dumps({'type': 'complete', 'metadata': metadata, 'full_text': full_text, 'telemetry': telemetry})}\n\n"
 
         except requests.exceptions.ConnectTimeout:
             error_msg = "Connect Timeout: Could not establish connection to Google servers within 10s."
