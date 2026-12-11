@@ -1,0 +1,13 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.git/
+.gitignore
+.env
+*.onnx
+*.onnx.data
+data/
+qdrant_data/
+temp_*.pdf
