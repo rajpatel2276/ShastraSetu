@@ -4,7 +4,6 @@ import { useAuth } from "../context/AuthContext";
 import {
   Scale,
   UploadCloud,
-  FileText,
   Trash2,
   Gavel,
   RotateCcw,
@@ -71,7 +70,7 @@ function CitationText({ text, artifactLookup, onOpenSlide }) {
           type="button"
           onClick={() => onOpenSlide(slideIdx)}
           title="Open highlighted PDF page"
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 bg-[#FFE600] hover:bg-[#FACC15] text-[#111111] border border-[#111111] font-bold text-[11px] font-brutal-mono cursor-pointer shadow-[1px_1px_0px_#111111]"
+          className="neu-btn inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 text-amber-800 font-bold text-[11px] font-neu-mono cursor-pointer"
         >
           <span>
             {docName}, p.{pageNum}
@@ -439,57 +438,55 @@ export default function WorkbenchPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F0] bg-dot-grid text-[#111111] p-4 sm:p-6 flex flex-col gap-6">
-      {/* Floating Neubrutalist Top Bar */}
-      <header className="max-w-7xl w-full mx-auto bg-white brutal-card px-5 py-3 flex flex-wrap items-center justify-between gap-4">
-        <Link to="/" className="flex items-center gap-2.5">
-          <div className="w-8 h-8 bg-[#FFE600] border-2 border-[#111111] flex items-center justify-center">
-            <Scale className="w-4 h-4 stroke-[2.5]" />
+    <div className="min-h-screen bg-[#E6E9EF] text-[#1E2430] p-4 sm:p-6 flex flex-col gap-6">
+      {/* Soft Neumorphic Top Header */}
+      <header className="max-w-7xl w-full mx-auto neu-flat-sm px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+        <Link to="/" className="flex items-center gap-3">
+          <div className="w-9 h-9 neu-inset-sm flex items-center justify-center text-indigo-600">
+            <Scale className="w-4 h-4 stroke-[2.3]" />
           </div>
           <span className="font-bold text-lg tracking-tight">ShastraSetu</span>
         </Link>
 
         <div className="flex items-center gap-3">
-          <div className="bg-[#DBEAFE] border-2 border-[#111111] px-3 py-1 font-brutal-mono text-xs font-bold flex items-center gap-2">
+          <div className="neu-inset-sm px-3.5 py-1.5 font-neu-mono text-xs font-semibold flex items-center gap-2 text-slate-700">
             <span>{user?.full_name}</span>
-            <span className="bg-white border border-[#111111] px-1.5 py-0.2 text-[10px] uppercase">
-              {user?.role}
-            </span>
+            <span className="text-indigo-600 font-bold text-[10px] uppercase">• {user?.role}</span>
           </div>
 
           <button
             type="button"
             onClick={logout}
-            className="brutal-btn bg-[#FFE4E6] px-3 py-1.5 font-bold text-xs uppercase flex items-center gap-1.5 cursor-pointer"
+            className="neu-btn px-3.5 py-2 font-bold text-xs text-rose-600 flex items-center gap-1.5 cursor-pointer"
           >
-            <LogOut className="w-3.5 h-3.5" /> Log Out
+            <LogOut className="w-3.5 h-3.5" /> Sign Out
           </button>
         </div>
       </header>
 
-      {/* Main 3-Column Bento Grid */}
+      {/* Main 3-Column Sculpted Workspace */}
       <div className="max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 items-start">
         {/* Column 1: Document Vault & Scope Filter */}
-        <aside className="lg:col-span-3 bg-white brutal-card p-5 space-y-5">
-          <div className="flex items-center justify-between border-b-2 border-[#111111] pb-3">
-            <h2 className="font-bold text-sm uppercase tracking-wider">Source PDFs</h2>
-            <span className="bg-[#FFE600] border-2 border-[#111111] px-2 py-0.5 font-brutal-mono text-xs font-bold">
+        <aside className="lg:col-span-3 neu-flat p-5 space-y-5">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-300/70">
+            <h2 className="font-bold text-xs uppercase tracking-wider text-slate-600">Source PDFs</h2>
+            <span className="neu-inset-sm px-2.5 py-0.5 font-neu-mono text-xs font-bold text-indigo-600">
               {selectedDocs.size}/{allDocs.length}
             </span>
           </div>
 
-          {/* Upload Box */}
+          {/* Recessed Upload Dropzone */}
           <label
-            htmlFor="pdfBrutalUpload"
-            className="block w-full bg-[#FAF7F0] hover:bg-[#FEF9C3] border-2 border-dashed border-[#111111] p-4 text-center cursor-pointer transition-colors"
+            htmlFor="pdfNeuUpload"
+            className="block w-full neu-inset hover:ring-2 hover:ring-indigo-500/30 p-4 text-center cursor-pointer transition-all"
           >
-            <UploadCloud className="w-6 h-6 mx-auto mb-1 stroke-[2.2]" />
-            <div className="font-bold text-xs uppercase">Upload PDF</div>
-            <div className="font-brutal-mono text-[10px] text-zinc-600 mt-0.5">
+            <UploadCloud className="w-6 h-6 mx-auto mb-1 text-indigo-600" />
+            <div className="font-bold text-xs text-slate-800">Upload PDF</div>
+            <div className="font-neu-mono text-[10px] text-slate-500 mt-0.5">
               Background CPU Indexing
             </div>
             <input
-              id="pdfBrutalUpload"
+              id="pdfNeuUpload"
               type="file"
               accept=".pdf"
               className="hidden"
@@ -499,12 +496,12 @@ export default function WorkbenchPage() {
 
           {uploadStatus && (
             <div
-              className={`p-2.5 border-2 border-[#111111] font-brutal-mono text-[11px] font-bold flex items-center gap-1.5 ${
+              className={`p-3 neu-inset-sm font-neu-mono text-[11px] font-semibold flex items-center gap-1.5 ${
                 uploadStatus.type === "error"
-                  ? "bg-[#FFE4E6]"
+                  ? "text-rose-600"
                   : uploadStatus.type === "success"
-                  ? "bg-[#A7F3D0]"
-                  : "bg-[#FEF9C3]"
+                  ? "text-emerald-700"
+                  : "text-amber-700"
               }`}
             >
               {uploadStatus.type === "loading" && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
@@ -514,28 +511,28 @@ export default function WorkbenchPage() {
 
           {/* Checkbox List */}
           <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="font-brutal-mono text-[11px] font-bold uppercase text-zinc-600">
+            <div className="flex items-center justify-between mb-2.5">
+              <span className="font-neu-mono text-[11px] font-bold uppercase text-slate-500">
                 Active Scope
               </span>
               <button
                 type="button"
                 onClick={() => setSelectedDocs(new Set(allDocs))}
-                className="font-brutal-mono text-[11px] font-bold underline cursor-pointer"
+                className="font-neu-mono text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
               >
                 Select All
               </button>
             </div>
 
-            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+            <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
               {allDocs.length === 0 ? (
-                <p className="font-brutal-mono text-xs text-zinc-500">No PDFs uploaded yet.</p>
+                <p className="font-neu-mono text-xs text-slate-500">No PDFs uploaded yet.</p>
               ) : (
                 allDocs.map((doc) => (
                   <div
                     key={doc}
-                    className={`flex items-center justify-between border-2 border-[#111111] px-2.5 py-2 text-xs gap-2 ${
-                      selectedDocs.has(doc) ? "bg-[#FEF9C3]" : "bg-[#FAF7F0] opacity-75"
+                    className={`flex items-center justify-between px-3 py-2.5 text-xs gap-2 transition-all ${
+                      selectedDocs.has(doc) ? "neu-flat-sm" : "neu-inset-sm opacity-65"
                     }`}
                   >
                     <label
@@ -546,15 +543,17 @@ export default function WorkbenchPage() {
                         type="checkbox"
                         checked={selectedDocs.has(doc)}
                         onChange={() => toggleDoc(doc)}
-                        className="w-4 h-4 accent-[#111111] cursor-pointer shrink-0"
+                        className="w-4 h-4 accent-indigo-600 cursor-pointer shrink-0"
                       />
-                      <span className="truncate font-brutal-mono text-[11px] font-bold">{doc}</span>
+                      <span className="truncate font-neu-mono text-[11px] font-semibold text-slate-800">
+                        {doc}
+                      </span>
                     </label>
                     <button
                       type="button"
                       onClick={() => handleDeleteDocument(doc)}
                       title="Delete PDF"
-                      className="text-zinc-700 hover:text-rose-600 cursor-pointer shrink-0"
+                      className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -568,13 +567,13 @@ export default function WorkbenchPage() {
         {/* Column 2: Claim Input + Verdict + Pro/Contra Evidence */}
         <main className="lg:col-span-6 space-y-6">
           {/* Claim Input Card */}
-          <div className="bg-white brutal-card p-5 space-y-4">
+          <div className="neu-flat p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="bg-[#FFE600] border-2 border-[#111111] px-2.5 py-0.5 font-brutal-mono text-xs font-bold uppercase">
+              <div className="flex items-center gap-2.5">
+                <span className="neu-inset-sm px-3 py-1 font-neu-mono text-xs font-bold text-indigo-600">
                   ROUND {debateHistory.length + 1}
                 </span>
-                <span className="font-brutal-mono text-xs font-bold text-zinc-700">
+                <span className="font-neu-mono text-xs font-semibold text-slate-600">
                   {selectedDocs.size === allDocs.length
                     ? "All Sources"
                     : `${selectedDocs.size} Scoped`}
@@ -586,20 +585,20 @@ export default function WorkbenchPage() {
                   <button
                     type="button"
                     onClick={resetThread}
-                    className="brutal-btn bg-white px-2.5 py-1 font-bold text-[11px] uppercase flex items-center gap-1 cursor-pointer"
+                    className="neu-btn px-3 py-1.5 font-bold text-[11px] text-slate-700 flex items-center gap-1 cursor-pointer"
                   >
                     <RotateCcw className="w-3 h-3" /> New Thread
                   </button>
                 )}
 
-                <label className="inline-flex items-center gap-1.5 bg-[#FAF7F0] border-2 border-[#111111] px-2.5 py-1 text-xs font-bold cursor-pointer select-none">
+                <label className="neu-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={allowWebSearch}
                     onChange={(e) => setAllowWebSearch(e.target.checked)}
-                    className="accent-[#111111] cursor-pointer"
+                    className="accent-indigo-600 cursor-pointer"
                   />
-                  <Globe className="w-3.5 h-3.5" />
+                  <Globe className="w-3.5 h-3.5 text-indigo-600" />
                   <span>Web Fallback</span>
                 </label>
               </div>
@@ -621,23 +620,23 @@ export default function WorkbenchPage() {
                     handleVerifyClaim();
                   }
                 }}
-                className="flex-1 bg-[#FAF7F0] border-2 border-[#111111] focus:bg-white focus:outline-none p-3 text-sm font-medium resize-none"
+                className="flex-1 neu-inset focus:outline-none focus:ring-2 focus:ring-indigo-500/40 p-3.5 text-sm font-medium text-slate-800 placeholder-slate-400 resize-none"
               />
               <button
                 type="button"
                 disabled={isEvaluating}
                 onClick={() => handleVerifyClaim()}
-                className="brutal-btn bg-[#FFE600] px-5 py-3 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50"
+                className="neu-btn-primary px-6 py-3 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50"
               >
-                <Gavel className="w-4 h-4 stroke-[2.5]" />
+                <Gavel className="w-4 h-4" />
                 {isEvaluating ? "Checking..." : "Verify"}
               </button>
             </div>
 
             {/* Quick Sample Prompts */}
-            <div className="pt-2 border-t-2 border-[#111111] flex flex-wrap items-center gap-2">
-              <span className="font-brutal-mono text-[11px] font-bold uppercase flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5" /> Try:
+            <div className="pt-2 border-t border-slate-300/70 flex flex-wrap items-center gap-2">
+              <span className="font-neu-mono text-[11px] font-bold text-slate-500 flex items-center gap-1 mr-1">
+                <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> Try:
               </span>
               {SAMPLE_CLAIMS.map((s) => (
                 <button
@@ -645,7 +644,7 @@ export default function WorkbenchPage() {
                   type="button"
                   disabled={isEvaluating}
                   onClick={() => handleVerifyClaim(s.text)}
-                  className="brutal-btn bg-[#DBEAFE] px-2.5 py-1 font-brutal-mono text-[11px] font-bold cursor-pointer"
+                  className="neu-btn px-3 py-1 font-neu-mono text-[11px] font-semibold text-slate-700 hover:text-indigo-600 cursor-pointer"
                 >
                   {s.label}
                 </button>
@@ -655,13 +654,15 @@ export default function WorkbenchPage() {
 
           {/* Grounding Telemetry Strip */}
           {telemetry && (
-            <div className="bg-white brutal-card-sm px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 font-brutal-mono text-xs font-bold">
+            <div className="neu-flat-sm px-5 py-3 flex flex-wrap items-center justify-between gap-3 font-neu-mono text-xs font-semibold text-slate-700">
               <div className="flex flex-wrap items-center gap-4">
-                <span>Rerank: {telemetry.top_rerank_score ?? "N/A"}</span>
+                <span>
+                  Rerank: <strong className="text-indigo-600">{telemetry.top_rerank_score ?? "N/A"}</strong>
+                </span>
                 <span>Chunks: {telemetry.chunks_retrieved ?? 0}</span>
                 <span>Figs: {telemetry.figures_retrieved ?? 0}</span>
               </div>
-              <div className="text-zinc-600">
+              <div className="text-slate-500">
                 {telemetry.ttft_s}s TTFT • {telemetry.total_s}s Total
               </div>
             </div>
@@ -669,17 +670,17 @@ export default function WorkbenchPage() {
 
           {/* Prior Rounds Timeline */}
           {debateHistory.length > 0 && (
-            <details className="bg-white brutal-card-sm p-4" open>
-              <summary className="font-bold text-xs uppercase tracking-wider cursor-pointer select-none">
+            <details className="neu-flat-sm p-4" open>
+              <summary className="font-bold text-xs uppercase tracking-wider text-slate-600 cursor-pointer select-none">
                 Conversation History ({debateHistory.length} Round{debateHistory.length > 1 ? "s" : ""})
               </summary>
-              <div className="mt-3 space-y-2">
+              <div className="mt-3 space-y-2.5">
                 {debateHistory.map((turn, i) => (
-                  <div key={i} className="bg-[#FAF7F0] border-2 border-[#111111] p-2.5 text-xs">
-                    <div className="font-bold">
+                  <div key={i} className="neu-inset-sm p-3 text-xs">
+                    <div className="font-bold text-indigo-700">
                       R{i + 1}: {turn.claim}
                     </div>
-                    <div className="font-brutal-mono text-[11px] text-zinc-700 line-clamp-2 mt-1">
+                    <div className="font-neu-mono text-[11px] text-slate-600 line-clamp-2 mt-1">
                       {turn.verdictSummary}
                     </div>
                   </div>
@@ -690,9 +691,9 @@ export default function WorkbenchPage() {
 
           {/* Output Area */}
           {!hasStartedRun ? (
-            <div className="bg-white brutal-card p-10 text-center space-y-2">
-              <h3 className="text-xl font-bold">Ready to Verify Claims</h3>
-              <p className="font-brutal-mono text-xs text-zinc-600 max-w-md mx-auto">
+            <div className="neu-flat p-10 text-center space-y-2">
+              <h3 className="text-xl font-bold text-slate-800">Ready to Verify Claims</h3>
+              <p className="font-neu-mono text-xs text-slate-500 max-w-md mx-auto">
                 Enter any claim above or click one of the preset buttons to compare supporting and
                 refuting passages.
               </p>
@@ -700,14 +701,16 @@ export default function WorkbenchPage() {
           ) : (
             <div className="space-y-6">
               {/* Final Verdict Box */}
-              <div className="bg-[#FEF9C3] brutal-card p-6">
-                <div className="flex items-center justify-between border-b-2 border-[#111111] pb-3 mb-3">
-                  <h3 className="font-bold text-xs uppercase tracking-wider">Final Verdict</h3>
+              <div className="neu-flat p-6 border-l-4 border-indigo-600">
+                <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-300/70">
+                  <h3 className="font-bold text-xs uppercase tracking-wider text-indigo-600">
+                    Final Verdict
+                  </h3>
                   {lastEvaluation && !isEvaluating && (
                     <button
                       type="button"
                       onClick={exportReport}
-                      className="brutal-btn bg-white px-3 py-1 font-bold text-[11px] uppercase flex items-center gap-1.5 cursor-pointer"
+                      className="neu-btn px-3 py-1 font-bold text-[11px] text-slate-700 flex items-center gap-1.5 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" /> Export .MD
                     </button>
@@ -715,11 +718,11 @@ export default function WorkbenchPage() {
                 </div>
 
                 {streamError ? (
-                  <div className="font-brutal-mono text-xs font-bold text-rose-700">
+                  <div className="font-neu-mono text-xs font-semibold text-rose-600">
                     {streamError}
                   </div>
                 ) : (
-                  <div className="text-sm sm:text-base font-medium leading-relaxed whitespace-pre-wrap">
+                  <div className="text-sm sm:text-base font-medium leading-relaxed text-slate-800 whitespace-pre-wrap">
                     <CitationText
                       text={sections.verdict}
                       artifactLookup={artifactLookup}
@@ -731,11 +734,11 @@ export default function WorkbenchPage() {
 
               {/* Pro vs Contra Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div className="bg-[#ECFDF5] brutal-card p-5">
-                  <h4 className="font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 border-b-2 border-[#111111] pb-2.5 mb-3">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-700" /> Supporting Evidence
+                <div className="neu-flat p-5 border-t-4 border-emerald-500">
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-emerald-700 flex items-center gap-1.5 pb-2.5 mb-3 border-b border-slate-300/70">
+                    <CheckCircle2 className="w-4 h-4" /> Supporting Evidence
                   </h4>
-                  <div className="font-brutal-mono text-xs leading-relaxed whitespace-pre-wrap">
+                  <div className="font-neu-mono text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">
                     {sections.supporting ? (
                       <CitationText
                         text={sections.supporting}
@@ -750,11 +753,11 @@ export default function WorkbenchPage() {
                   </div>
                 </div>
 
-                <div className="bg-[#FFF1F2] brutal-card p-5">
-                  <h4 className="font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 border-b-2 border-[#111111] pb-2.5 mb-3">
-                    <XCircle className="w-4 h-4 text-rose-700" /> Refuting Evidence
+                <div className="neu-flat p-5 border-t-4 border-rose-500">
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-rose-700 flex items-center gap-1.5 pb-2.5 mb-3 border-b border-slate-300/70">
+                    <XCircle className="w-4 h-4" /> Refuting Evidence
                   </h4>
-                  <div className="font-brutal-mono text-xs leading-relaxed whitespace-pre-wrap">
+                  <div className="font-neu-mono text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">
                     {sections.refuting ? (
                       <CitationText
                         text={sections.refuting}
@@ -774,17 +777,17 @@ export default function WorkbenchPage() {
         </main>
 
         {/* Column 3: Highlighted PDF Page Proofs */}
-        <aside className="lg:col-span-3 bg-white brutal-card p-5 sticky top-6">
-          <div className="flex items-center justify-between border-b-2 border-[#111111] pb-3 mb-4">
-            <h3 className="font-bold text-sm uppercase tracking-wider">Page Proofs</h3>
-            <span className="bg-[#A7F3D0] border-2 border-[#111111] px-2 py-0.5 font-brutal-mono text-xs font-bold">
+        <aside className="lg:col-span-3 neu-flat p-5 sticky top-6">
+          <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-300/70">
+            <h3 className="font-bold text-xs uppercase tracking-wider text-slate-600">Page Proofs</h3>
+            <span className="neu-inset-sm px-2.5 py-0.5 font-neu-mono text-xs font-bold text-emerald-700">
               {artifacts.length}
             </span>
           </div>
 
           <div className="space-y-4 max-h-[72vh] overflow-y-auto pr-1">
             {isRenderingArtifacts ? (
-              <p className="font-brutal-mono text-xs font-bold animate-pulse">
+              <p className="font-neu-mono text-xs font-semibold text-slate-500 animate-pulse">
                 Highlighting PDF pages...
               </p>
             ) : artifacts.length > 0 ? (
@@ -792,15 +795,15 @@ export default function WorkbenchPage() {
                 <div
                   key={`${art.url}-${idx}`}
                   onClick={() => setModalIndex(idx)}
-                  className="bg-[#FAF7F0] border-2 border-[#111111] p-2 cursor-pointer group relative hover:bg-[#FFE600] transition-colors"
+                  className="neu-flat-sm p-2.5 cursor-pointer group relative hover:ring-2 hover:ring-indigo-500/40 transition-all"
                 >
-                  <div className="flex items-center justify-between font-brutal-mono text-[10px] font-bold mb-1.5">
+                  <div className="flex items-center justify-between font-neu-mono text-[10px] font-bold text-slate-600 mb-1.5">
                     <span className="truncate max-w-[160px]">{art.doc_name}</span>
-                    <span className="bg-white border border-[#111111] px-1.5">p.{art.page}</span>
+                    <span className="text-indigo-600">p.{art.page}</span>
                   </div>
-                  <div className="relative border border-[#111111] bg-white">
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                      <Expand className="w-6 h-6 text-[#FFE600]" />
+                  <div className="relative rounded-lg overflow-hidden bg-white">
+                    <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                      <Expand className="w-6 h-6 text-white drop-shadow" />
                     </div>
                     <img
                       src={`/${art.url}`}
@@ -811,7 +814,7 @@ export default function WorkbenchPage() {
                 </div>
               ))
             ) : (
-              <p className="font-brutal-mono text-xs text-zinc-600 leading-relaxed">
+              <p className="font-neu-mono text-xs text-slate-500 leading-relaxed">
                 Yellow-highlighted PDF pages will appear here when citations are matched.
               </p>
             )}
@@ -825,11 +828,11 @@ export default function WorkbenchPage() {
           onClick={(e) => {
             if (e.target === e.currentTarget) setModalIndex(null);
           }}
-          className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4"
+          className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4"
         >
-          <div className="bg-white brutal-card max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 bg-[#FFE600] border-b-2 border-[#111111]">
-              <span className="font-brutal-mono text-xs font-bold">
+          <div className="neu-flat max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-300/70">
+              <span className="font-neu-mono text-xs font-bold text-indigo-700">
                 {artifacts[modalIndex].doc_name} — Page {artifacts[modalIndex].page} ({modalIndex + 1}
                 /{artifacts.length})
               </span>
@@ -837,31 +840,31 @@ export default function WorkbenchPage() {
                 <button
                   type="button"
                   onClick={() => setModalIndex((modalIndex - 1 + artifacts.length) % artifacts.length)}
-                  className="brutal-btn bg-white p-1.5 cursor-pointer"
+                  className="neu-btn p-1.5 cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setModalIndex((modalIndex + 1) % artifacts.length)}
-                  className="brutal-btn bg-white p-1.5 cursor-pointer"
+                  className="neu-btn p-1.5 cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setModalIndex(null)}
-                  className="brutal-btn bg-[#FFE4E6] p-1.5 ml-2 cursor-pointer"
+                  className="neu-btn p-1.5 ml-2 text-rose-600 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
-            <div className="p-4 overflow-auto flex-1 flex items-center justify-center bg-[#FAF7F0]">
+            <div className="p-5 overflow-auto flex-1 flex items-center justify-center">
               <img
                 src={`/${artifacts[modalIndex].url}`}
                 alt="Highlighted Citation Page"
-                className="max-h-[78vh] w-auto border-2 border-[#111111]"
+                className="max-h-[78vh] w-auto rounded-xl shadow-md"
               />
             </div>
           </div>

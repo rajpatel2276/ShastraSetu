@@ -2,55 +2,90 @@
 
 @layer base {
   body {
-    font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: #FAF7F0;
-    color: #111111;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #E6E9EF;
+    color: #1E2430;
   }
 }
 
-.font-brutal-mono {
-  font-family: 'Space Mono', ui-monospace, SFMono-Regular, monospace;
+.font-neu-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
-.brutal-card {
-  border: 2px solid #111111;
-  box-shadow: 4px 4px 0px #111111;
+/* Raised Neumorphic Surface */
+.neu-flat {
+  background: #E6E9EF;
+  border-radius: 20px;
+  box-shadow: 8px 8px 16px #C5CCD6, -8px -8px 16px #FFFFFF;
 }
 
-.brutal-card-sm {
-  border: 2px solid #111111;
-  box-shadow: 3px 3px 0px #111111;
+.neu-flat-sm {
+  background: #E6E9EF;
+  border-radius: 14px;
+  box-shadow: 5px 5px 10px #C5CCD6, -5px -5px 10px #FFFFFF;
 }
 
-.brutal-btn {
-  border: 2px solid #111111;
-  box-shadow: 3px 3px 0px #111111;
-  transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+/* Concave Pressed / Input Well */
+.neu-inset {
+  background: #E6E9EF;
+  border-radius: 14px;
+  box-shadow: inset 4px 4px 8px #C5CCD6, inset -4px -4px 8px #FFFFFF;
 }
 
-.brutal-btn:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0px #111111;
+.neu-inset-sm {
+  background: #E6E9EF;
+  border-radius: 10px;
+  box-shadow: inset 3px 3px 6px #C5CCD6, inset -3px -3px 6px #FFFFFF;
 }
 
-.brutal-btn:active:not(:disabled) {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0px #111111;
+/* Tactile Neumorphic Button */
+.neu-btn {
+  background: #E6E9EF;
+  border-radius: 12px;
+  box-shadow: 4px 4px 8px #C5CCD6, -4px -4px 8px #FFFFFF;
+  transition: all 0.15s ease;
 }
 
-.bg-dot-grid {
-  background-image: radial-gradient(#111111 1px, transparent 1px);
-  background-size: 20px 20px;
+.neu-btn:hover:not(:disabled) {
+  box-shadow: 6px 6px 12px #C5CCD6, -6px -6px 12px #FFFFFF;
+  transform: translateY(-1px);
+}
+
+.neu-btn:active:not(:disabled) {
+  box-shadow: inset 3px 3px 6px #C5CCD6, inset -3px -3px 6px #FFFFFF;
+  transform: translateY(0px);
+}
+
+/* Primary Indigo Extruded CTA */
+.neu-btn-primary {
+  background: linear-gradient(145deg, #554CEB, #453CD6);
+  color: #FFFFFF;
+  border-radius: 12px;
+  box-shadow: 5px 5px 10px #BFC6D1, -4px -4px 10px #FFFFFF;
+  transition: all 0.15s ease;
+}
+
+.neu-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.neu-btn-primary:active:not(:disabled) {
+  box-shadow: inset 3px 3px 6px #3129A8, inset -2px -2px 5px #6860FF;
+  transform: translateY(0px);
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #FAF7F0;
-  border-left: 2px solid #111111;
+  background: #E6E9EF;
 }
 ::-webkit-scrollbar-thumb {
-  background: #111111;
+  background: #C5CCD6;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9FA8B8;
 }
