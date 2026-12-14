@@ -6,7 +6,10 @@ import time
 import base64
 import shutil
 import asyncio
+import hashlib
 import logging
+import secrets
+import sqlite3
 import mimetypes
 import requests
 from typing import Optional
@@ -14,7 +17,8 @@ from collections import defaultdict
 from dotenv import load_dotenv
 from pydantic import BaseModel
 from fastapi import FastAPI, HTTPException, UploadFile, File, BackgroundTasks, Header, Request
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from qdrant_client import models
 
@@ -23,35 +27,105 @@ from ingest import ingest_pdf
 from retrieve import client, collection_name
 
 load_dotenv()
-app = FastAPI(title="Debate RAG Engine")
+app = FastAPI(title="ShastraSetu Engine")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 os.makedirs("data/images", exist_ok=True)
 os.makedirs("data/figures", exist_ok=True)
+os.makedirs("data/pdfs", exist_ok=True)
 app.mount("/data", StaticFiles(directory="data"), name="data")
+
+FRONTEND_DIST = os.path.join("frontend", "dist")
+if os.path.exists(os.path.join(FRONTEND_DIST, "assets")):
+    app.mount("/assets", StaticFiles(directory=os.path.join(FRONTEND_DIST, "assets")), name="assets")
 
 # Tracks background PDF ingestion jobs so large treatises never hit Cloudflare's 100s timeout
 INGESTION_TASKS: dict[str, dict] = {}
 
-# Admin secret for protecting mutating endpoints (/upload_pdf, /documents DELETE) over public tunnels
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "shastrasetu-admin")
+# Persistent SQLite user database (stored inside mounted data/ volume)
+USERS_DB_PATH = os.path.join("data", "users.db")
+TOKEN_SECRET = os.getenv("JWT_SECRET", "shastrasetu-local-signing-key-2026").encode("utf-8")
 
-# Simple sliding-window rate limiter (max 15 evaluations per minute per client IP)
+# Simple sliding-window rate limiter (max 25 evaluations per minute per client IP)
 RATE_LIMIT_WINDOW = 60
-RATE_LIMIT_MAX = 15
+RATE_LIMIT_MAX = 25
 _REQUEST_LOG: dict[str, list[float]] = defaultdict(list)
 
 
-def _verify_admin_token(x_admin_token: Optional[str]) -> None:
-    """Validates admin token using constant-time comparison to prevent timing attacks."""
-    if not x_admin_token or not hmac.compare_digest(x_admin_token, ADMIN_PASSWORD):
-        raise HTTPException(
-            status_code=401,
-            detail="Admin authentication required. Click 'Unlock Admin' in the sidebar."
+def _init_users_db() -> None:
+    with sqlite3.connect(USERS_DB_PATH) as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                full_name TEXT NOT NULL,
+                email TEXT UNIQUE NOT NULL,
+                role TEXT NOT NULL DEFAULT 'Researcher',
+                password_hash TEXT NOT NULL,
+                salt TEXT NOT NULL,
+                created_at REAL NOT NULL
+            )
+            """
         )
+        conn.commit()
+
+
+_init_users_db()
+
+
+def _hash_password(password: str, salt: str) -> str:
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000)
+    return dk.hex()
+
+
+def _create_session_token(user_id: int, email: str) -> str:
+    payload = json.dumps({"uid": user_id, "email": email, "exp": int(time.time()) + 86400 * 7})
+    b64_payload = base64.urlsafe_b64encode(payload.encode("utf-8")).decode("utf-8")
+    sig = hmac.new(TOKEN_SECRET, b64_payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{b64_payload}.{sig}"
+
+
+def _decode_session_token(token: Optional[str]) -> Optional[dict]:
+    if not token or "." not in token:
+        return None
+    try:
+        b64_payload, sig = token.split(".", 1)
+        expected_sig = hmac.new(TOKEN_SECRET, b64_payload.encode("utf-8"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected_sig):
+            return None
+        data = json.loads(base64.urlsafe_b64decode(b64_payload.encode("utf-8")).decode("utf-8"))
+        if data.get("exp", 0) < time.time():
+            return None
+        return data
+    except Exception:
+        return None
+
+
+def _get_current_user(authorization: Optional[str]) -> Optional[dict]:
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    token = authorization[7:].strip()
+    claims = _decode_session_token(token)
+    if not claims:
+        return None
+    with sqlite3.connect(USERS_DB_PATH) as conn:
+        row = conn.execute(
+            "SELECT id, full_name, email, role FROM users WHERE id = ?",
+            (claims["uid"],)
+        ).fetchone()
+        if not row:
+            return None
+        return {"id": row[0], "full_name": row[1], "email": row[2], "role": row[3]}
 
 
 def _check_rate_limit(client_ip: str) -> None:
-    """Protects Gemini API quota against burst spam over public Cloudflare Tunnel links."""
     now = time.time()
     recent = [ts for ts in _REQUEST_LOG[client_ip] if now - ts < RATE_LIMIT_WINDOW]
     if len(recent) >= RATE_LIMIT_MAX:
@@ -63,7 +137,15 @@ def _check_rate_limit(client_ip: str) -> None:
     _REQUEST_LOG[client_ip] = recent
 
 
-class AuthRequest(BaseModel):
+class SignupRequest(BaseModel):
+    full_name: str
+    email: str
+    password: str
+    role: str = "Researcher"
+
+
+class LoginRequest(BaseModel):
+    email: str
     password: str
 
 
@@ -79,14 +161,7 @@ class ClaimRequest(BaseModel):
     allowed_docs: Optional[list[str]] = None
 
 
-class VerdictResponse(BaseModel):
-    verdict: str
-    images: list[str]
-    texts: list[str]
-
-
 def _build_gemini_parts(prompt: str, image_paths: list[str]) -> list[dict]:
-    """Builds multimodal REST parts combining text prompt and any retrieved PDF figures."""
     parts = [{"text": prompt}]
     for img_path in image_paths:
         if img_path and os.path.exists(img_path):
@@ -102,14 +177,74 @@ def _build_gemini_parts(prompt: str, image_paths: list[str]) -> list[dict]:
     return parts
 
 
-@app.post("/auth/verify")
-async def verify_auth(payload: AuthRequest):
-    """Verifies admin password and returns session token status."""
-    if hmac.compare_digest(payload.password, ADMIN_PASSWORD):
-        return {"authenticated": True, "token": ADMIN_PASSWORD}
-    raise HTTPException(status_code=401, detail="Invalid admin password.")
+# --- Authentication Endpoints ---
+@app.post("/auth/signup")
+async def signup(payload: SignupRequest):
+    name = payload.full_name.strip()
+    email = payload.email.strip().lower()
+    role = payload.role.strip() or "Researcher"
+
+    if len(name) < 2:
+        raise HTTPException(status_code=400, detail="Please enter your full name.")
+    if "@" not in email or "." not in email:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    if len(payload.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
+
+    salt = secrets.token_hex(16)
+    pwd_hash = _hash_password(payload.password, salt)
+
+    try:
+        with sqlite3.connect(USERS_DB_PATH) as conn:
+            cur = conn.execute(
+                "INSERT INTO users (full_name, email, role, password_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (name, email, role, pwd_hash, salt, time.time())
+            )
+            conn.commit()
+            user_id = cur.lastrowid
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+
+    token = _create_session_token(user_id, email)
+    return {
+        "token": token,
+        "user": {"id": user_id, "full_name": name, "email": email, "role": role}
+    }
 
 
+@app.post("/auth/login")
+async def login(payload: LoginRequest):
+    email = payload.email.strip().lower()
+    with sqlite3.connect(USERS_DB_PATH) as conn:
+        row = conn.execute(
+            "SELECT id, full_name, email, role, password_hash, salt FROM users WHERE email = ?",
+            (email,)
+        ).fetchone()
+
+    if not row:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    user_id, full_name, db_email, role, stored_hash, salt = row
+    computed_hash = _hash_password(payload.password, salt)
+    if not hmac.compare_digest(computed_hash, stored_hash):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    token = _create_session_token(user_id, db_email)
+    return {
+        "token": token,
+        "user": {"id": user_id, "full_name": full_name, "email": db_email, "role": role}
+    }
+
+
+@app.get("/auth/me")
+async def auth_me(authorization: Optional[str] = Header(default=None)):
+    user = _get_current_user(authorization)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated.")
+    return {"user": user}
+
+
+# --- Core Debate RAG Endpoints ---
 @app.post("/evaluate_claim")
 async def evaluate_claim(request: ClaimRequest, raw_request: Request):
     client_ip = raw_request.client.host if raw_request.client else "unknown"
@@ -210,21 +345,17 @@ async def evaluate_claim(request: ClaimRequest, raw_request: Request):
 
         except requests.exceptions.ConnectTimeout:
             error_msg = "Connect Timeout: Could not establish connection to Google servers within 10s."
-            print(f"❌ [PROFILE] {error_msg}")
             yield f"data: {json.dumps({'type': 'error', 'content': error_msg})}\n\n"
         except requests.exceptions.ReadTimeout:
             error_msg = "Read Timeout: Google's API took >60s to process this multi-document context."
-            print(f"❌ [PROFILE] {error_msg}")
             yield f"data: {json.dumps({'type': 'error', 'content': error_msg})}\n\n"
         except Exception as e:
-            print(f"❌ [PROFILE] LLM ERROR: {str(e)}")
             yield f"data: {json.dumps({'type': 'error', 'content': f'LLM Stream Error: {str(e)}'})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
 def prune_old_artifacts(image_dir: str = "data/images", max_files: int = 20):
-    """Prevents disk bloat by retaining only the most recent highlighted citation PNGs."""
     if not os.path.exists(image_dir):
         return
     files = [
@@ -298,15 +429,8 @@ async def generate_artifact(request: ArtifactRequest):
     return {"status": "success", "image_context": images, "artifacts": artifacts}
 
 
-@app.get("/", response_class=HTMLResponse)
-async def serve_ui():
-    with open("index.html", "r") as f:
-        return f.read()
-
-
 @app.get("/documents")
 async def list_documents():
-    """Returns a list of all currently active PDFs stored in the system."""
     pdf_dir = "data/pdfs"
     if not os.path.exists(pdf_dir):
         return {"documents": []}
@@ -316,7 +440,6 @@ async def list_documents():
 
 
 def _run_background_ingestion(temp_path: str, original_filename: str, safe_filename: str):
-    """Executes ONNX CPU embedding in a background worker thread and cleans up temp upload."""
     try:
         vectors_created = ingest_pdf(temp_path, original_filename=original_filename)
         INGESTION_TASKS[safe_filename] = {
@@ -340,14 +463,7 @@ def _run_background_ingestion(temp_path: str, original_filename: str, safe_filen
 
 
 @app.post("/upload_pdf")
-async def upload_pdf(
-    background_tasks: BackgroundTasks,
-    file: UploadFile = File(...),
-    x_admin_token: Optional[str] = Header(default=None)
-):
-    """Protected endpoint: saves uploaded PDF and processes ONNX embeddings in the background."""
-    _verify_admin_token(x_admin_token)
-
+async def upload_pdf(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
     if not file.filename or not file.filename.lower().endswith('.pdf'):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
@@ -379,18 +495,11 @@ async def upload_pdf(
 
 @app.get("/ingestion_status")
 async def ingestion_status():
-    """Returns active and recently completed background PDF ingestion jobs."""
     return {"tasks": INGESTION_TASKS}
 
 
 @app.delete("/documents/{filename}")
-async def delete_document(
-    filename: str,
-    x_admin_token: Optional[str] = Header(default=None)
-):
-    """Protected endpoint: deletes a PDF from disk and purges its vectors and extracted figures."""
-    _verify_admin_token(x_admin_token)
-
+async def delete_document(filename: str):
     safe_name = os.path.basename(filename)
     file_path = os.path.join("data/pdfs", safe_name)
 
@@ -428,3 +537,13 @@ async def delete_document(
     except Exception as e:
         print(f"⚠️ Delete Error: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# --- SPA Catch-All Serving Built Vite React UI (with fallback to index.html) ---
+@app.get("/{full_path:path}", response_class=HTMLResponse)
+async def serve_spa(full_path: str):
+    dist_index = os.path.join(FRONTEND_DIST, "index.html")
+    if os.path.exists(dist_index):
+        return FileResponse(dist_index)
+    with open("index.html", "r") as f:
+        return f.read()

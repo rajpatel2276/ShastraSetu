@@ -121,8 +121,8 @@ def _select_domain_queries(docs: list[str]) -> dict:
 def run_suite():
     print("=== 🧪 SHASTRASETU FINAL FULL-STACK VERIFICATION SUITE (8 TESTS) ===\n")
 
-    # TEST 0: Server Health, ONNX Models, Async Status Endpoint & Frontend UI Wiring
-    print("▶ TEST 0: Server Health, ONNX Runtime, Async Endpoints & UI Wiring")
+    # TEST 0: Server Health, ONNX Runtime, Async Endpoints & Vite SPA Bundle Wiring
+    print("▶ TEST 0: Server Health, ONNX Runtime, Async Endpoints & Vite UI Wiring")
     assert os.path.exists("clip_text_optimized.onnx"), "Missing clip_text_optimized.onnx"
     assert os.path.exists("clip_vision_optimized.onnx"), "Missing clip_vision_optimized.onnx"
 
@@ -134,20 +134,10 @@ def run_suite():
     assert status_res.status_code == 200 and "tasks" in status_res.json(), "Missing /ingestion_status endpoint"
 
     ui_html = requests.get(f"{BASE_URL}/", timeout=10).text
-    required_markers = [
-        "webSearchToggle",
-        "exportReportBtn",
-        "linkifyCitations",
-        "stepModal",
-        "threadHistoryContainer",
-        "telemetryBar",
-        "toggleDocSelection"
-    ]
-    for marker in required_markers:
-        assert marker in ui_html, f"Missing UI integration marker: {marker}"
+    assert "ShastraSetu" in ui_html and "/assets/index-" in ui_html, "Compiled Vite SPA bundle not served on /"
 
     queries = _select_domain_queries(docs)
-    print(f"  ✅ PASS: Online with {len(docs)} PDFs ({docs}) [{queries['domain']}] & all UI/API hooks verified.\n")
+    print(f"  ✅ PASS: Online with {len(docs)} PDFs ({docs}) [{queries['domain']}] & Vite SPA bundle verified.\n")
 
     # TEST 1: Hybrid Cross-Document Retrieval, Citation Badge Mapping & Grounding Telemetry
     print("▶ TEST 1: Hybrid Dense+BM25 Cross-Document Retrieval, Citations & Telemetry")
@@ -234,13 +224,30 @@ def run_suite():
     print("=== 🎉 ALL 8 FULL-STACK VERIFICATION TESTS PASSED — SHASTRASETU IS PRODUCTION READY ===")
 
 
-    # TEST 8: Admin Token Authentication Guard (401 on unauthorized mutations)
-    print("▶ TEST 8: Admin Token Authentication Guard (Public Read vs. Protected Mutations)")
-    unauth_del = requests.delete(f"{BASE_URL}/documents/nonexistent.pdf", timeout=10)
-    assert unauth_del.status_code == 401, f"Expected 401 for unauthenticated delete, got {unauth_del.status_code}"
-    auth_check = requests.post(f"{BASE_URL}/auth/verify", json={"password": "wrong-password"}, timeout=10)
-    assert auth_check.status_code == 401, f"Expected 401 for bad admin password, got {auth_check.status_code}"
-    print("  ✅ PASS: Protected mutating endpoints with constant-time X-Admin-Token auth (401 enforced).\n")
+    # TEST 8: SQLite Researcher Authentication (/auth/signup, /auth/login, /auth/me)
+    print("▶ TEST 8: Researcher Authentication Flow (Signup, Login & Bearer Token Session)")
+    test_email = f"verifier_{int(time.time())}@knit.ac.in"
+    signup_res = requests.post(
+        f"{BASE_URL}/auth/signup",
+        json={"full_name": "Test Scholar", "email": test_email, "role": "Researcher", "password": "password123"},
+        timeout=10
+    )
+    assert signup_res.status_code == 200, f"Signup failed: {signup_res.text}"
+
+    login_res = requests.post(
+        f"{BASE_URL}/auth/login",
+        json={"email": test_email, "password": "password123"},
+        timeout=10
+    )
+    assert login_res.status_code == 200 and "token" in login_res.json(), f"Login failed: {login_res.text}"
+
+    me_res = requests.get(
+        f"{BASE_URL}/auth/me",
+        headers={"Authorization": f"Bearer {login_res.json()['token']}"},
+        timeout=10
+    )
+    assert me_res.status_code == 200 and me_res.json()["user"]["email"] == test_email, "Bearer session verification failed"
+    print("  ✅ PASS: SQLite PBKDF2 signup, login, and Bearer token verification succeeded.\n")
 
 
 if __name__ == "__main__":

@@ -11,3 +11,4 @@ __pycache__/
 data/
 qdrant_data/
 temp_*.pdf
+frontend/node_modules
