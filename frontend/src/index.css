@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #FAF7F0;
+    color: #111111;
+  }
+}
+
+.font-brutal-mono {
+  font-family: 'Space Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+.brutal-card {
+  border: 2px solid #111111;
+  box-shadow: 4px 4px 0px #111111;
+}
+
+.brutal-card-sm {
+  border: 2px solid #111111;
+  box-shadow: 3px 3px 0px #111111;
+}
+
+.brutal-btn {
+  border: 2px solid #111111;
+  box-shadow: 3px 3px 0px #111111;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+}
+
+.brutal-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0px #111111;
+}
+
+.brutal-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #111111;
+}
+
+.bg-dot-grid {
+  background-image: radial-gradient(#111111 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #FAF7F0;
+  border-left: 2px solid #111111;
+}
+::-webkit-scrollbar-thumb {
+  background: #111111;
+}
