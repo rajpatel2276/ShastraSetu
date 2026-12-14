@@ -69,8 +69,8 @@ function CitationText({ text, artifactLookup, onOpenSlide }) {
           key={`${key}-${match.index}`}
           type="button"
           onClick={() => onOpenSlide(slideIdx)}
-          title="Open highlighted PDF page"
-          className="neu-btn inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 text-amber-800 font-bold text-[11px] font-neu-mono cursor-pointer"
+          title="Inspect yellow-highlighted manuscript page"
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 bg-[#FEF08A] hover:bg-[#FDE047] text-[#422006] border border-[#B45309] rounded shadow-xs font-bold text-[11px] font-skeuo-mono cursor-pointer"
         >
           <span>
             {docName}, p.{pageNum}
@@ -315,7 +315,7 @@ export default function WorkbenchPage() {
     if (!claim || isEvaluating) return;
 
     if (selectedDocs.size === 0 && !allowWebSearch) {
-      setStreamError("Select at least one PDF source in the left panel (or enable Web Fallback).");
+      setStreamError("Select at least one manuscript in the left drawer (or enable Web Fallback).");
       setHasStartedRun(true);
       return;
     }
@@ -438,55 +438,57 @@ export default function WorkbenchPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#E6E9EF] text-[#1E2430] p-4 sm:p-6 flex flex-col gap-6">
-      {/* Soft Neumorphic Top Header */}
-      <header className="max-w-7xl w-full mx-auto neu-flat-sm px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+    <div className="min-h-screen skeuo-wood p-4 sm:p-6 flex flex-col gap-6">
+      {/* Stitched Leather Top Desk Header */}
+      <header className="max-w-7xl w-full mx-auto skeuo-leather rounded-lg px-5 py-3 flex flex-wrap items-center justify-between gap-4">
         <Link to="/" className="flex items-center gap-3">
-          <div className="w-9 h-9 neu-inset-sm flex items-center justify-center text-indigo-600">
-            <Scale className="w-4 h-4 stroke-[2.3]" />
+          <div className="w-9 h-9 rounded-full skeuo-brass-btn flex items-center justify-center">
+            <Scale className="w-4 h-4 stroke-[2.4]" />
           </div>
-          <span className="font-bold text-lg tracking-tight">ShastraSetu</span>
+          <span className="font-bold text-lg tracking-wide text-[#F7E8C8]">ShastraSetu</span>
         </Link>
 
         <div className="flex items-center gap-3">
-          <div className="neu-inset-sm px-3.5 py-1.5 font-neu-mono text-xs font-semibold flex items-center gap-2 text-slate-700">
+          <div className="bg-[#23160D] border border-[#6E4D32] rounded px-3.5 py-1.5 font-skeuo-mono text-xs flex items-center gap-2 text-[#EAD6B3]">
             <span>{user?.full_name}</span>
-            <span className="text-indigo-600 font-bold text-[10px] uppercase">• {user?.role}</span>
+            <span className="text-[#F3D17A] font-bold text-[10px] uppercase">• {user?.role}</span>
           </div>
 
           <button
             type="button"
             onClick={logout}
-            className="neu-btn px-3.5 py-2 font-bold text-xs text-rose-600 flex items-center gap-1.5 cursor-pointer"
+            className="skeuo-ivory-btn px-3.5 py-1.5 font-bold text-xs uppercase flex items-center gap-1.5 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" /> Sign Out
           </button>
         </div>
       </header>
 
-      {/* Main 3-Column Sculpted Workspace */}
+      {/* Main 3-Column Desk Layout */}
       <div className="max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 items-start">
-        {/* Column 1: Document Vault & Scope Filter */}
-        <aside className="lg:col-span-3 neu-flat p-5 space-y-5">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-300/70">
-            <h2 className="font-bold text-xs uppercase tracking-wider text-slate-600">Source PDFs</h2>
-            <span className="neu-inset-sm px-2.5 py-0.5 font-neu-mono text-xs font-bold text-indigo-600">
+        {/* Column 1: Manuscript Drawer & Scope Filter */}
+        <aside className="lg:col-span-3 skeuo-parchment p-5 space-y-5">
+          <div className="flex items-center justify-between border-b border-[#C8B48E] pb-3">
+            <h2 className="font-bold text-xs uppercase tracking-wider text-[#4A3523]">
+              Manuscript Drawer
+            </h2>
+            <span className="skeuo-well px-2.5 py-0.5 font-skeuo-mono text-xs font-bold text-[#78350F]">
               {selectedDocs.size}/{allDocs.length}
             </span>
           </div>
 
-          {/* Recessed Upload Dropzone */}
+          {/* Recessed Upload Tray */}
           <label
-            htmlFor="pdfNeuUpload"
-            className="block w-full neu-inset hover:ring-2 hover:ring-indigo-500/30 p-4 text-center cursor-pointer transition-all"
+            htmlFor="pdfSkeuoUpload"
+            className="block w-full skeuo-well hover:brightness-102 p-4 text-center cursor-pointer transition-all"
           >
-            <UploadCloud className="w-6 h-6 mx-auto mb-1 text-indigo-600" />
-            <div className="font-bold text-xs text-slate-800">Upload PDF</div>
-            <div className="font-neu-mono text-[10px] text-slate-500 mt-0.5">
+            <UploadCloud className="w-6 h-6 mx-auto mb-1 text-[#854D0E]" />
+            <div className="font-bold text-xs text-[#23150B]">Add PDF Treatise</div>
+            <div className="font-skeuo-mono text-[10px] text-[#6B4E31] mt-0.5">
               Background CPU Indexing
             </div>
             <input
-              id="pdfNeuUpload"
+              id="pdfSkeuoUpload"
               type="file"
               accept=".pdf"
               className="hidden"
@@ -496,12 +498,12 @@ export default function WorkbenchPage() {
 
           {uploadStatus && (
             <div
-              className={`p-3 neu-inset-sm font-neu-mono text-[11px] font-semibold flex items-center gap-1.5 ${
+              className={`p-2.5 border rounded font-skeuo-mono text-[11px] font-semibold flex items-center gap-1.5 ${
                 uploadStatus.type === "error"
-                  ? "text-rose-600"
+                  ? "bg-rose-100 border-rose-400 text-rose-900"
                   : uploadStatus.type === "success"
-                  ? "text-emerald-700"
-                  : "text-amber-700"
+                  ? "bg-emerald-100 border-emerald-400 text-emerald-900"
+                  : "bg-amber-100 border-amber-400 text-amber-900"
               }`}
             >
               {uploadStatus.type === "loading" && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
@@ -512,27 +514,29 @@ export default function WorkbenchPage() {
           {/* Checkbox List */}
           <div>
             <div className="flex items-center justify-between mb-2.5">
-              <span className="font-neu-mono text-[11px] font-bold uppercase text-slate-500">
+              <span className="font-skeuo-mono text-[11px] font-bold uppercase text-[#6B4E31]">
                 Active Scope
               </span>
               <button
                 type="button"
                 onClick={() => setSelectedDocs(new Set(allDocs))}
-                className="font-neu-mono text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                className="font-skeuo-mono text-[11px] font-bold text-[#854D0E] underline cursor-pointer"
               >
                 Select All
               </button>
             </div>
 
-            <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
               {allDocs.length === 0 ? (
-                <p className="font-neu-mono text-xs text-slate-500">No PDFs uploaded yet.</p>
+                <p className="font-skeuo-mono text-xs text-[#6B4E31]">No manuscripts indexed.</p>
               ) : (
                 allDocs.map((doc) => (
                   <div
                     key={doc}
-                    className={`flex items-center justify-between px-3 py-2.5 text-xs gap-2 transition-all ${
-                      selectedDocs.has(doc) ? "neu-flat-sm" : "neu-inset-sm opacity-65"
+                    className={`flex items-center justify-between px-3 py-2 rounded border text-xs gap-2 transition-all ${
+                      selectedDocs.has(doc)
+                        ? "bg-[#FEF9C3]/80 border-[#B45309]/60 shadow-xs"
+                        : "bg-[#EAE0CA]/60 border-[#C8B48E] opacity-70"
                     }`}
                   >
                     <label
@@ -543,17 +547,17 @@ export default function WorkbenchPage() {
                         type="checkbox"
                         checked={selectedDocs.has(doc)}
                         onChange={() => toggleDoc(doc)}
-                        className="w-4 h-4 accent-indigo-600 cursor-pointer shrink-0"
+                        className="w-4 h-4 accent-[#854D0E] cursor-pointer shrink-0"
                       />
-                      <span className="truncate font-neu-mono text-[11px] font-semibold text-slate-800">
+                      <span className="truncate font-skeuo-mono text-[11px] font-semibold text-[#23150B]">
                         {doc}
                       </span>
                     </label>
                     <button
                       type="button"
                       onClick={() => handleDeleteDocument(doc)}
-                      title="Delete PDF"
-                      className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                      title="Remove manuscript"
+                      className="text-[#785C42] hover:text-rose-700 cursor-pointer shrink-0"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -564,18 +568,18 @@ export default function WorkbenchPage() {
           </div>
         </aside>
 
-        {/* Column 2: Claim Input + Verdict + Pro/Contra Evidence */}
+        {/* Column 2: Claim Inquiry Sheet + Sealed Verdict + Pro/Contra Folios */}
         <main className="lg:col-span-6 space-y-6">
-          {/* Claim Input Card */}
-          <div className="neu-flat p-5 space-y-4">
+          {/* Claim Input Sheet */}
+          <div className="skeuo-parchment p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <span className="neu-inset-sm px-3 py-1 font-neu-mono text-xs font-bold text-indigo-600">
+                <span className="skeuo-wax-seal px-2.5 py-0.5 rounded font-skeuo-mono text-[11px] font-bold uppercase">
                   ROUND {debateHistory.length + 1}
                 </span>
-                <span className="font-neu-mono text-xs font-semibold text-slate-600">
+                <span className="font-skeuo-mono text-xs font-semibold text-[#5C3D1E]">
                   {selectedDocs.size === allDocs.length
-                    ? "All Sources"
+                    ? "All Treatises"
                     : `${selectedDocs.size} Scoped`}
                 </span>
               </div>
@@ -585,20 +589,20 @@ export default function WorkbenchPage() {
                   <button
                     type="button"
                     onClick={resetThread}
-                    className="neu-btn px-3 py-1.5 font-bold text-[11px] text-slate-700 flex items-center gap-1 cursor-pointer"
+                    className="skeuo-ivory-btn px-2.5 py-1 font-bold text-[11px] uppercase flex items-center gap-1 cursor-pointer"
                   >
-                    <RotateCcw className="w-3 h-3" /> New Thread
+                    <RotateCcw className="w-3 h-3" /> New Session
                   </button>
                 )}
 
-                <label className="neu-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 cursor-pointer select-none">
+                <label className="skeuo-ivory-btn inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={allowWebSearch}
                     onChange={(e) => setAllowWebSearch(e.target.checked)}
-                    className="accent-indigo-600 cursor-pointer"
+                    className="accent-[#854D0E] cursor-pointer"
                   />
-                  <Globe className="w-3.5 h-3.5 text-indigo-600" />
+                  <Globe className="w-3.5 h-3.5 text-[#854D0E]" />
                   <span>Web Fallback</span>
                 </label>
               </div>
@@ -611,8 +615,8 @@ export default function WorkbenchPage() {
                 onChange={(e) => setClaimInput(e.target.value)}
                 placeholder={
                   debateHistory.length > 0
-                    ? "Ask a follow-up question..."
-                    : "Enter a claim to verify against your documents..."
+                    ? "Inquire further into the ruling..."
+                    : "Inscribe a proposition to examine across your manuscripts..."
                 }
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
@@ -620,23 +624,23 @@ export default function WorkbenchPage() {
                     handleVerifyClaim();
                   }
                 }}
-                className="flex-1 neu-inset focus:outline-none focus:ring-2 focus:ring-indigo-500/40 p-3.5 text-sm font-medium text-slate-800 placeholder-slate-400 resize-none"
+                className="flex-1 skeuo-well focus:outline-none p-3 text-sm font-medium text-[#23150B] placeholder-[#8C7355] resize-none"
               />
               <button
                 type="button"
                 disabled={isEvaluating}
                 onClick={() => handleVerifyClaim()}
-                className="neu-btn-primary px-6 py-3 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50"
+                className="skeuo-brass-btn px-5 py-3 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50"
               >
                 <Gavel className="w-4 h-4" />
-                {isEvaluating ? "Checking..." : "Verify"}
+                {isEvaluating ? "Examining..." : "Examine"}
               </button>
             </div>
 
             {/* Quick Sample Prompts */}
-            <div className="pt-2 border-t border-slate-300/70 flex flex-wrap items-center gap-2">
-              <span className="font-neu-mono text-[11px] font-bold text-slate-500 flex items-center gap-1 mr-1">
-                <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> Try:
+            <div className="pt-2.5 border-t border-[#C8B48E] flex flex-wrap items-center gap-2">
+              <span className="font-skeuo-mono text-[11px] font-bold text-[#6B4E31] flex items-center gap-1 mr-1">
+                <Sparkles className="w-3.5 h-3.5 text-[#B45309]" /> Prompts:
               </span>
               {SAMPLE_CLAIMS.map((s) => (
                 <button
@@ -644,7 +648,7 @@ export default function WorkbenchPage() {
                   type="button"
                   disabled={isEvaluating}
                   onClick={() => handleVerifyClaim(s.text)}
-                  className="neu-btn px-3 py-1 font-neu-mono text-[11px] font-semibold text-slate-700 hover:text-indigo-600 cursor-pointer"
+                  className="skeuo-ivory-btn px-2.5 py-1 font-skeuo-mono text-[11px] font-semibold cursor-pointer"
                 >
                   {s.label}
                 </button>
@@ -652,35 +656,35 @@ export default function WorkbenchPage() {
             </div>
           </div>
 
-          {/* Grounding Telemetry Strip */}
+          {/* Brass Telemetry Plaque */}
           {telemetry && (
-            <div className="neu-flat-sm px-5 py-3 flex flex-wrap items-center justify-between gap-3 font-neu-mono text-xs font-semibold text-slate-700">
+            <div className="skeuo-leather rounded-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 font-skeuo-mono text-xs text-[#EAD6B3]">
               <div className="flex flex-wrap items-center gap-4">
                 <span>
-                  Rerank: <strong className="text-indigo-600">{telemetry.top_rerank_score ?? "N/A"}</strong>
+                  Rerank: <strong className="text-[#F3D17A]">{telemetry.top_rerank_score ?? "N/A"}</strong>
                 </span>
                 <span>Chunks: {telemetry.chunks_retrieved ?? 0}</span>
                 <span>Figs: {telemetry.figures_retrieved ?? 0}</span>
               </div>
-              <div className="text-slate-500">
+              <div className="text-[#C8AE82]">
                 {telemetry.ttft_s}s TTFT • {telemetry.total_s}s Total
               </div>
             </div>
           )}
 
-          {/* Prior Rounds Timeline */}
+          {/* Prior Rounds Log */}
           {debateHistory.length > 0 && (
-            <details className="neu-flat-sm p-4" open>
-              <summary className="font-bold text-xs uppercase tracking-wider text-slate-600 cursor-pointer select-none">
-                Conversation History ({debateHistory.length} Round{debateHistory.length > 1 ? "s" : ""})
+            <details className="skeuo-folio p-4" open>
+              <summary className="font-bold text-xs uppercase tracking-wider text-[#4A3523] cursor-pointer select-none">
+                Examination Log ({debateHistory.length} Round{debateHistory.length > 1 ? "s" : ""})
               </summary>
               <div className="mt-3 space-y-2.5">
                 {debateHistory.map((turn, i) => (
-                  <div key={i} className="neu-inset-sm p-3 text-xs">
-                    <div className="font-bold text-indigo-700">
+                  <div key={i} className="skeuo-well p-2.5 text-xs">
+                    <div className="font-bold text-[#78350F]">
                       R{i + 1}: {turn.claim}
                     </div>
-                    <div className="font-neu-mono text-[11px] text-slate-600 line-clamp-2 mt-1">
+                    <div className="font-skeuo-mono text-[11px] text-[#4A3523] line-clamp-2 mt-1">
                       {turn.verdictSummary}
                     </div>
                   </div>
@@ -691,26 +695,28 @@ export default function WorkbenchPage() {
 
           {/* Output Area */}
           {!hasStartedRun ? (
-            <div className="neu-flat p-10 text-center space-y-2">
-              <h3 className="text-xl font-bold text-slate-800">Ready to Verify Claims</h3>
-              <p className="font-neu-mono text-xs text-slate-500 max-w-md mx-auto">
-                Enter any claim above or click one of the preset buttons to compare supporting and
-                refuting passages.
+            <div className="skeuo-parchment p-10 text-center space-y-2">
+              <h3 className="text-xl font-bold text-[#23150B]">Desk Ready for Examination</h3>
+              <p className="font-skeuo-mono text-xs text-[#6B4E31] max-w-md mx-auto">
+                Inscribe a proposition above or choose a sample prompt to weigh affirmative and
+                refuting evidence.
               </p>
             </div>
           ) : (
             <div className="space-y-6">
-              {/* Final Verdict Box */}
-              <div className="neu-flat p-6 border-l-4 border-indigo-600">
-                <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-300/70">
-                  <h3 className="font-bold text-xs uppercase tracking-wider text-indigo-600">
-                    Final Verdict
-                  </h3>
+              {/* Sealed Final Verdict Parchment */}
+              <div className="skeuo-parchment p-6 border-t-4 border-[#991B1B]">
+                <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#C8B48E]">
+                  <div className="flex items-center gap-2">
+                    <span className="skeuo-wax-seal px-2.5 py-0.5 rounded font-skeuo-mono text-[10px] font-bold uppercase">
+                      FINAL VERDICT
+                    </span>
+                  </div>
                   {lastEvaluation && !isEvaluating && (
                     <button
                       type="button"
                       onClick={exportReport}
-                      className="neu-btn px-3 py-1 font-bold text-[11px] text-slate-700 flex items-center gap-1.5 cursor-pointer"
+                      className="skeuo-ivory-btn px-3 py-1 font-bold text-[11px] uppercase flex items-center gap-1.5 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" /> Export .MD
                     </button>
@@ -718,11 +724,11 @@ export default function WorkbenchPage() {
                 </div>
 
                 {streamError ? (
-                  <div className="font-neu-mono text-xs font-semibold text-rose-600">
+                  <div className="font-skeuo-mono text-xs font-semibold text-rose-800">
                     {streamError}
                   </div>
                 ) : (
-                  <div className="text-sm sm:text-base font-medium leading-relaxed text-slate-800 whitespace-pre-wrap">
+                  <div className="text-sm sm:text-base font-medium leading-relaxed text-[#23150B] whitespace-pre-wrap">
                     <CitationText
                       text={sections.verdict}
                       artifactLookup={artifactLookup}
@@ -732,13 +738,13 @@ export default function WorkbenchPage() {
                 )}
               </div>
 
-              {/* Pro vs Contra Grid */}
+              {/* Pro vs Contra Folios */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div className="neu-flat p-5 border-t-4 border-emerald-500">
-                  <h4 className="font-bold text-xs uppercase tracking-wider text-emerald-700 flex items-center gap-1.5 pb-2.5 mb-3 border-b border-slate-300/70">
-                    <CheckCircle2 className="w-4 h-4" /> Supporting Evidence
+                <div className="skeuo-folio p-5 border-t-4 border-emerald-800">
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-emerald-950 flex items-center gap-1.5 pb-2.5 mb-3 border-b border-[#C4AF86]">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-700" /> Supporting Evidence
                   </h4>
-                  <div className="font-neu-mono text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">
+                  <div className="font-skeuo-mono text-xs text-[#2B1D12] leading-relaxed whitespace-pre-wrap">
                     {sections.supporting ? (
                       <CitationText
                         text={sections.supporting}
@@ -746,18 +752,18 @@ export default function WorkbenchPage() {
                         onOpenSlide={setModalIndex}
                       />
                     ) : isEvaluating ? (
-                      "Searching documents..."
+                      "Searching manuscripts..."
                     ) : (
                       "- None found in the provided context."
                     )}
                   </div>
                 </div>
 
-                <div className="neu-flat p-5 border-t-4 border-rose-500">
-                  <h4 className="font-bold text-xs uppercase tracking-wider text-rose-700 flex items-center gap-1.5 pb-2.5 mb-3 border-b border-slate-300/70">
-                    <XCircle className="w-4 h-4" /> Refuting Evidence
+                <div className="skeuo-folio p-5 border-t-4 border-rose-800">
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-rose-950 flex items-center gap-1.5 pb-2.5 mb-3 border-b border-[#C4AF86]">
+                    <XCircle className="w-4 h-4 text-rose-700" /> Refuting Evidence
                   </h4>
-                  <div className="font-neu-mono text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">
+                  <div className="font-skeuo-mono text-xs text-[#2B1D12] leading-relaxed whitespace-pre-wrap">
                     {sections.refuting ? (
                       <CitationText
                         text={sections.refuting}
@@ -776,34 +782,36 @@ export default function WorkbenchPage() {
           )}
         </main>
 
-        {/* Column 3: Highlighted PDF Page Proofs */}
-        <aside className="lg:col-span-3 neu-flat p-5 sticky top-6">
-          <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-300/70">
-            <h3 className="font-bold text-xs uppercase tracking-wider text-slate-600">Page Proofs</h3>
-            <span className="neu-inset-sm px-2.5 py-0.5 font-neu-mono text-xs font-bold text-emerald-700">
+        {/* Column 3: Highlighted Manuscript Page Folios */}
+        <aside className="lg:col-span-3 skeuo-parchment p-5 sticky top-6">
+          <div className="flex items-center justify-between border-b border-[#C8B48E] pb-3 mb-4">
+            <h3 className="font-bold text-xs uppercase tracking-wider text-[#4A3523]">
+              Page Folios
+            </h3>
+            <span className="skeuo-well px-2.5 py-0.5 font-skeuo-mono text-xs font-bold text-[#78350F]">
               {artifacts.length}
             </span>
           </div>
 
           <div className="space-y-4 max-h-[72vh] overflow-y-auto pr-1">
             {isRenderingArtifacts ? (
-              <p className="font-neu-mono text-xs font-semibold text-slate-500 animate-pulse">
-                Highlighting PDF pages...
+              <p className="font-skeuo-mono text-xs font-semibold text-[#6B4E31] animate-pulse">
+                Marking manuscript pages...
               </p>
             ) : artifacts.length > 0 ? (
               artifacts.map((art, idx) => (
                 <div
                   key={`${art.url}-${idx}`}
                   onClick={() => setModalIndex(idx)}
-                  className="neu-flat-sm p-2.5 cursor-pointer group relative hover:ring-2 hover:ring-indigo-500/40 transition-all"
+                  className="skeuo-folio p-2 cursor-pointer group relative hover:ring-2 hover:ring-[#B45309] transition-all"
                 >
-                  <div className="flex items-center justify-between font-neu-mono text-[10px] font-bold text-slate-600 mb-1.5">
+                  <div className="flex items-center justify-between font-skeuo-mono text-[10px] font-bold text-[#4A3523] mb-1.5">
                     <span className="truncate max-w-[160px]">{art.doc_name}</span>
-                    <span className="text-indigo-600">p.{art.page}</span>
+                    <span className="text-[#854D0E]">p.{art.page}</span>
                   </div>
-                  <div className="relative rounded-lg overflow-hidden bg-white">
-                    <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                      <Expand className="w-6 h-6 text-white drop-shadow" />
+                  <div className="relative border border-[#B8A37E] bg-white">
+                    <div className="absolute inset-0 bg-[#23150B]/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                      <Expand className="w-6 h-6 text-[#FDE047]" />
                     </div>
                     <img
                       src={`/${art.url}`}
@@ -814,8 +822,9 @@ export default function WorkbenchPage() {
                 </div>
               ))
             ) : (
-              <p className="font-neu-mono text-xs text-slate-500 leading-relaxed">
-                Yellow-highlighted PDF pages will appear here when citations are matched.
+              <p className="font-skeuo-mono text-xs text-[#6B4E31] leading-relaxed">
+                Yellow-highlighted manuscript pages appear here automatically when citations are
+                matched.
               </p>
             )}
           </div>
@@ -828,11 +837,11 @@ export default function WorkbenchPage() {
           onClick={(e) => {
             if (e.target === e.currentTarget) setModalIndex(null);
           }}
-          className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+          className="fixed inset-0 bg-[#140D08]/80 backdrop-blur-xs flex items-center justify-center z-50 p-4"
         >
-          <div className="neu-flat max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-300/70">
-              <span className="font-neu-mono text-xs font-bold text-indigo-700">
+          <div className="skeuo-parchment max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="skeuo-leather px-5 py-3 flex items-center justify-between">
+              <span className="font-skeuo-mono text-xs font-bold text-[#F3D17A]">
                 {artifacts[modalIndex].doc_name} — Page {artifacts[modalIndex].page} ({modalIndex + 1}
                 /{artifacts.length})
               </span>
@@ -840,31 +849,31 @@ export default function WorkbenchPage() {
                 <button
                   type="button"
                   onClick={() => setModalIndex((modalIndex - 1 + artifacts.length) % artifacts.length)}
-                  className="neu-btn p-1.5 cursor-pointer"
+                  className="skeuo-ivory-btn p-1.5 cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setModalIndex((modalIndex + 1) % artifacts.length)}
-                  className="neu-btn p-1.5 cursor-pointer"
+                  className="skeuo-ivory-btn p-1.5 cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setModalIndex(null)}
-                  className="neu-btn p-1.5 ml-2 text-rose-600 cursor-pointer"
+                  className="skeuo-brass-btn p-1.5 ml-2 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
-            <div className="p-5 overflow-auto flex-1 flex items-center justify-center">
+            <div className="p-4 overflow-auto flex-1 flex items-center justify-center bg-[#231810]">
               <img
                 src={`/${artifacts[modalIndex].url}`}
                 alt="Highlighted Citation Page"
-                className="max-h-[78vh] w-auto rounded-xl shadow-md"
+                className="max-h-[78vh] w-auto border-2 border-[#C8B48E] shadow-2xl"
               />
             </div>
           </div>
