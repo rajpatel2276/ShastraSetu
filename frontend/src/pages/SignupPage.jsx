@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { ArrowLeft, AlertCircle, Scale } from "lucide-react";
+import ShastraCrest from "../components/ShastraCrest";
+import { ArrowLeft, AlertCircle } from "lucide-react";
 
 export default function SignupPage() {
   const [fullName, setFullName] = useState("");
@@ -52,10 +53,10 @@ export default function SignupPage() {
           <ArrowLeft className="w-3.5 h-3.5" /> Return to Desk
         </Link>
 
-        <div className="skeuo-parchment p-8">
+        <div className="skeuo-parchment pl-10 pr-7 py-8">
           <div className="flex items-center gap-3 pb-5 mb-6 border-b border-[#C8B48E]">
-            <div className="w-10 h-10 rounded-full skeuo-brass-btn flex items-center justify-center">
-              <Scale className="w-5 h-5" />
+            <div className="w-11 h-11 rounded-full skeuo-brass-btn flex items-center justify-center shrink-0">
+              <ShastraCrest className="w-6 h-6" />
             </div>
             <div>
               <h1 className="text-2xl font-bold text-[#23150B]">Create Account</h1>

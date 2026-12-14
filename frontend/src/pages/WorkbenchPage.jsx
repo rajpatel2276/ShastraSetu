@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import ShastraCrest from "../components/ShastraCrest";
 import {
-  Scale,
   UploadCloud,
   Trash2,
   Gavel,
@@ -17,7 +17,7 @@ import {
   CheckCircle2,
   XCircle,
   Sparkles,
-  Globe
+  Paperclip
 } from "lucide-react";
 
 const SAMPLE_CLAIMS = [
@@ -315,7 +315,7 @@ export default function WorkbenchPage() {
     if (!claim || isEvaluating) return;
 
     if (selectedDocs.size === 0 && !allowWebSearch) {
-      setStreamError("Select at least one manuscript in the left drawer (or enable Web Fallback).");
+      setStreamError("Select at least one manuscript in the left drawer (or switch on Web Fallback).");
       setHasStartedRun(true);
       return;
     }
@@ -438,140 +438,143 @@ export default function WorkbenchPage() {
   };
 
   return (
-    <div className="min-h-screen skeuo-wood p-4 sm:p-6 flex flex-col gap-6">
-      {/* Stitched Leather Top Desk Header */}
-      <header className="max-w-7xl w-full mx-auto skeuo-leather rounded-lg px-5 py-3 flex flex-wrap items-center justify-between gap-4">
-        <Link to="/" className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-full skeuo-brass-btn flex items-center justify-center">
-            <Scale className="w-4 h-4 stroke-[2.4]" />
-          </div>
-          <span className="font-bold text-lg tracking-wide text-[#F7E8C8]">ShastraSetu</span>
-        </Link>
-
-        <div className="flex items-center gap-3">
-          <div className="bg-[#23160D] border border-[#6E4D32] rounded px-3.5 py-1.5 font-skeuo-mono text-xs flex items-center gap-2 text-[#EAD6B3]">
-            <span>{user?.full_name}</span>
-            <span className="text-[#F3D17A] font-bold text-[10px] uppercase">• {user?.role}</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={logout}
-            className="skeuo-ivory-btn px-3.5 py-1.5 font-bold text-xs uppercase flex items-center gap-1.5 cursor-pointer"
+    <div className="min-h-screen skeuo-wood p-4 sm:p-6">
+      {/* Main 3-Column Desk Layout (No Generic Top Navbar — Desk Hardware Embedded Directly) */}
+      <div className="max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Column 1: Leather-Bound Manuscript Drawer */}
+        <aside className="lg:col-span-3 space-y-4">
+          {/* Embedded Brass & Leather Brand Plate */}
+          <Link
+            to="/"
+            className="skeuo-leather rounded-lg px-4 py-3 flex items-center justify-between group"
           >
-            <LogOut className="w-3.5 h-3.5" /> Sign Out
-          </button>
-        </div>
-      </header>
-
-      {/* Main 3-Column Desk Layout */}
-      <div className="max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 items-start">
-        {/* Column 1: Manuscript Drawer & Scope Filter */}
-        <aside className="lg:col-span-3 skeuo-parchment p-5 space-y-5">
-          <div className="flex items-center justify-between border-b border-[#C8B48E] pb-3">
-            <h2 className="font-bold text-xs uppercase tracking-wider text-[#4A3523]">
-              Manuscript Drawer
-            </h2>
-            <span className="skeuo-well px-2.5 py-0.5 font-skeuo-mono text-xs font-bold text-[#78350F]">
-              {selectedDocs.size}/{allDocs.length}
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-full skeuo-brass-btn flex items-center justify-center shrink-0">
+                <ShastraCrest className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="font-bold text-base tracking-wide text-[#F7E8C8] group-hover:text-[#FDE68A] transition-colors">
+                  ShastraSetu
+                </div>
+                <div className="font-skeuo-mono text-[10px] text-[#C8AE82]">
+                  STUDY DESK INDEX
+                </div>
+              </div>
+            </div>
+            <span className="font-skeuo-mono text-[10px] text-[#F3D17A] border border-[#6E4D32] px-2 py-0.5 rounded bg-[#21150C]">
+              HOME
             </span>
-          </div>
+          </Link>
 
-          {/* Recessed Upload Tray */}
-          <label
-            htmlFor="pdfSkeuoUpload"
-            className="block w-full skeuo-well hover:brightness-102 p-4 text-center cursor-pointer transition-all"
-          >
-            <UploadCloud className="w-6 h-6 mx-auto mb-1 text-[#854D0E]" />
-            <div className="font-bold text-xs text-[#23150B]">Add PDF Treatise</div>
-            <div className="font-skeuo-mono text-[10px] text-[#6B4E31] mt-0.5">
-              Background CPU Indexing
-            </div>
-            <input
-              id="pdfSkeuoUpload"
-              type="file"
-              accept=".pdf"
-              className="hidden"
-              onChange={handleUploadPDF}
-            />
-          </label>
-
-          {uploadStatus && (
-            <div
-              className={`p-2.5 border rounded font-skeuo-mono text-[11px] font-semibold flex items-center gap-1.5 ${
-                uploadStatus.type === "error"
-                  ? "bg-rose-100 border-rose-400 text-rose-900"
-                  : uploadStatus.type === "success"
-                  ? "bg-emerald-100 border-emerald-400 text-emerald-900"
-                  : "bg-amber-100 border-amber-400 text-amber-900"
-              }`}
-            >
-              {uploadStatus.type === "loading" && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
-              <span>{uploadStatus.text}</span>
-            </div>
-          )}
-
-          {/* Checkbox List */}
-          <div>
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="font-skeuo-mono text-[11px] font-bold uppercase text-[#6B4E31]">
-                Active Scope
+          {/* Parchment Source Scope Card */}
+          <div className="skeuo-folio p-5 space-y-5">
+            <div className="flex items-center justify-between border-b border-[#C4AF86] pb-3">
+              <h2 className="font-bold text-xs uppercase tracking-wider text-[#4A3523]">
+                Manuscript Scope
+              </h2>
+              <span className="skeuo-well px-2.5 py-0.5 font-skeuo-mono text-xs font-bold text-[#78350F]">
+                {selectedDocs.size}/{allDocs.length}
               </span>
-              <button
-                type="button"
-                onClick={() => setSelectedDocs(new Set(allDocs))}
-                className="font-skeuo-mono text-[11px] font-bold text-[#854D0E] underline cursor-pointer"
-              >
-                Select All
-              </button>
             </div>
 
-            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-              {allDocs.length === 0 ? (
-                <p className="font-skeuo-mono text-xs text-[#6B4E31]">No manuscripts indexed.</p>
-              ) : (
-                allDocs.map((doc) => (
-                  <div
-                    key={doc}
-                    className={`flex items-center justify-between px-3 py-2 rounded border text-xs gap-2 transition-all ${
-                      selectedDocs.has(doc)
-                        ? "bg-[#FEF9C3]/80 border-[#B45309]/60 shadow-xs"
-                        : "bg-[#EAE0CA]/60 border-[#C8B48E] opacity-70"
-                    }`}
-                  >
-                    <label
-                      className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer select-none"
-                      title={doc}
+            {/* Recessed Upload Tray */}
+            <label
+              htmlFor="pdfSkeuoUpload"
+              className="block w-full skeuo-well hover:brightness-102 p-4 text-center cursor-pointer transition-all"
+            >
+              <UploadCloud className="w-6 h-6 mx-auto mb-1 text-[#854D0E]" />
+              <div className="font-bold text-xs text-[#23150B]">Add PDF Treatise</div>
+              <div className="font-skeuo-mono text-[10px] text-[#6B4E31] mt-0.5">
+                Background CPU Indexing
+              </div>
+              <input
+                id="pdfSkeuoUpload"
+                type="file"
+                accept=".pdf"
+                className="hidden"
+                onChange={handleUploadPDF}
+              />
+            </label>
+
+            {uploadStatus && (
+              <div
+                className={`p-2.5 border rounded font-skeuo-mono text-[11px] font-semibold flex items-center gap-1.5 ${
+                  uploadStatus.type === "error"
+                    ? "bg-rose-100 border-rose-400 text-rose-900"
+                    : uploadStatus.type === "success"
+                    ? "bg-emerald-100 border-emerald-400 text-emerald-900"
+                    : "bg-amber-100 border-amber-400 text-amber-900"
+                }`}
+              >
+                {uploadStatus.type === "loading" && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                )}
+                <span>{uploadStatus.text}</span>
+              </div>
+            )}
+
+            {/* Checkbox List */}
+            <div>
+              <div className="flex items-center justify-between mb-2.5">
+                <span className="font-skeuo-mono text-[11px] font-bold uppercase text-[#6B4E31]">
+                  Active Folios
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDocs(new Set(allDocs))}
+                  className="font-skeuo-mono text-[11px] font-bold text-[#854D0E] underline cursor-pointer"
+                >
+                  Select All
+                </button>
+              </div>
+
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                {allDocs.length === 0 ? (
+                  <p className="font-skeuo-mono text-xs text-[#6B4E31]">No manuscripts indexed.</p>
+                ) : (
+                  allDocs.map((doc) => (
+                    <div
+                      key={doc}
+                      className={`flex items-center justify-between px-3 py-2 rounded border text-xs gap-2 transition-all ${
+                        selectedDocs.has(doc)
+                          ? "bg-[#FEF9C3]/85 border-[#B45309]/60 shadow-xs"
+                          : "bg-[#EAE0CA]/60 border-[#C8B48E] opacity-70"
+                      }`}
                     >
-                      <input
-                        type="checkbox"
-                        checked={selectedDocs.has(doc)}
-                        onChange={() => toggleDoc(doc)}
-                        className="w-4 h-4 accent-[#854D0E] cursor-pointer shrink-0"
-                      />
-                      <span className="truncate font-skeuo-mono text-[11px] font-semibold text-[#23150B]">
-                        {doc}
-                      </span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteDocument(doc)}
-                      title="Remove manuscript"
-                      className="text-[#785C42] hover:text-rose-700 cursor-pointer shrink-0"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))
-              )}
+                      <label
+                        className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer select-none"
+                        title={doc}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedDocs.has(doc)}
+                          onChange={() => toggleDoc(doc)}
+                          className="w-4 h-4 accent-[#854D0E] cursor-pointer shrink-0"
+                        />
+                        <span className="truncate font-skeuo-mono text-[11px] font-semibold text-[#23150B]">
+                          {doc}
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteDocument(doc)}
+                        title="Remove manuscript"
+                        className="text-[#785C42] hover:text-rose-700 cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
           </div>
         </aside>
 
         {/* Column 2: Claim Inquiry Sheet + Sealed Verdict + Pro/Contra Folios */}
         <main className="lg:col-span-6 space-y-6">
-          {/* Claim Input Sheet */}
-          <div className="skeuo-parchment p-5 space-y-4">
+          {/* Red-Ruled Claim Input Sheet */}
+          <div className="skeuo-parchment pl-10 pr-6 py-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <span className="skeuo-wax-seal px-2.5 py-0.5 rounded font-skeuo-mono text-[11px] font-bold uppercase">
@@ -584,7 +587,7 @@ export default function WorkbenchPage() {
                 </span>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-3">
                 {debateHistory.length > 0 && (
                   <button
                     type="button"
@@ -595,16 +598,26 @@ export default function WorkbenchPage() {
                   </button>
                 )}
 
-                <label className="skeuo-ivory-btn inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={allowWebSearch}
-                    onChange={(e) => setAllowWebSearch(e.target.checked)}
-                    className="accent-[#854D0E] cursor-pointer"
-                  />
-                  <Globe className="w-3.5 h-3.5 text-[#854D0E]" />
-                  <span>Web Fallback</span>
-                </label>
+                {/* Tactile Hardware Toggle Switch for Web Fallback */}
+                <button
+                  type="button"
+                  onClick={() => setAllowWebSearch((v) => !v)}
+                  className="inline-flex items-center gap-2 cursor-pointer select-none"
+                  title="Toggle live web search fallback"
+                >
+                  <span className="font-skeuo-mono text-[11px] font-bold text-[#4A3523]">
+                    WEB FALLBACK
+                  </span>
+                  <span
+                    className={`w-10 h-5 rounded-full p-0.5 border transition-colors flex items-center ${
+                      allowWebSearch
+                        ? "bg-emerald-800 border-emerald-950 justify-end"
+                        : "bg-[#D5C5A3] border-[#9C8661] justify-start"
+                    }`}
+                  >
+                    <span className="w-3.5 h-3.5 rounded-full skeuo-brass-btn block" />
+                  </span>
+                </button>
               </div>
             </div>
 
@@ -661,7 +674,8 @@ export default function WorkbenchPage() {
             <div className="skeuo-leather rounded-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 font-skeuo-mono text-xs text-[#EAD6B3]">
               <div className="flex flex-wrap items-center gap-4">
                 <span>
-                  Rerank: <strong className="text-[#F3D17A]">{telemetry.top_rerank_score ?? "N/A"}</strong>
+                  Rerank:{" "}
+                  <strong className="text-[#F3D17A]">{telemetry.top_rerank_score ?? "N/A"}</strong>
                 </span>
                 <span>Chunks: {telemetry.chunks_retrieved ?? 0}</span>
                 <span>Figs: {telemetry.figures_retrieved ?? 0}</span>
@@ -695,7 +709,7 @@ export default function WorkbenchPage() {
 
           {/* Output Area */}
           {!hasStartedRun ? (
-            <div className="skeuo-parchment p-10 text-center space-y-2">
+            <div className="skeuo-parchment pl-10 pr-6 py-10 text-center space-y-2">
               <h3 className="text-xl font-bold text-[#23150B]">Desk Ready for Examination</h3>
               <p className="font-skeuo-mono text-xs text-[#6B4E31] max-w-md mx-auto">
                 Inscribe a proposition above or choose a sample prompt to weigh affirmative and
@@ -704,14 +718,12 @@ export default function WorkbenchPage() {
             </div>
           ) : (
             <div className="space-y-6">
-              {/* Sealed Final Verdict Parchment */}
-              <div className="skeuo-parchment p-6 border-t-4 border-[#991B1B]">
+              {/* Red-Ruled Sealed Final Verdict Parchment */}
+              <div className="skeuo-parchment pl-10 pr-6 py-6 border-t-4 border-[#991B1B]">
                 <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#C8B48E]">
-                  <div className="flex items-center gap-2">
-                    <span className="skeuo-wax-seal px-2.5 py-0.5 rounded font-skeuo-mono text-[10px] font-bold uppercase">
-                      FINAL VERDICT
-                    </span>
-                  </div>
+                  <span className="skeuo-wax-seal px-2.5 py-0.5 rounded font-skeuo-mono text-[10px] font-bold uppercase">
+                    FINAL VERDICT
+                  </span>
                   {lastEvaluation && !isEvaluating && (
                     <button
                       type="button"
@@ -782,51 +794,72 @@ export default function WorkbenchPage() {
           )}
         </main>
 
-        {/* Column 3: Highlighted Manuscript Page Folios */}
-        <aside className="lg:col-span-3 skeuo-parchment p-5 sticky top-6">
-          <div className="flex items-center justify-between border-b border-[#C8B48E] pb-3 mb-4">
-            <h3 className="font-bold text-xs uppercase tracking-wider text-[#4A3523]">
-              Page Folios
-            </h3>
-            <span className="skeuo-well px-2.5 py-0.5 font-skeuo-mono text-xs font-bold text-[#78350F]">
-              {artifacts.length}
-            </span>
+        {/* Column 3: Researcher Pass + Highlighted Manuscript Page Folios */}
+        <aside className="lg:col-span-3 space-y-4 sticky top-6">
+          {/* Leather Scholar Pass Plaque (Replaces Top-Right Navbar Profile) */}
+          <div className="skeuo-leather rounded-lg px-4 py-3 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="font-bold text-xs text-[#F7E8C8] truncate">{user?.full_name}</div>
+              <div className="font-skeuo-mono text-[10px] text-[#F3D17A] uppercase">
+                {user?.role}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={logout}
+              className="skeuo-ivory-btn px-3 py-1.5 font-bold text-[11px] uppercase flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Exit
+            </button>
           </div>
 
-          <div className="space-y-4 max-h-[72vh] overflow-y-auto pr-1">
-            {isRenderingArtifacts ? (
-              <p className="font-skeuo-mono text-xs font-semibold text-[#6B4E31] animate-pulse">
-                Marking manuscript pages...
-              </p>
-            ) : artifacts.length > 0 ? (
-              artifacts.map((art, idx) => (
-                <div
-                  key={`${art.url}-${idx}`}
-                  onClick={() => setModalIndex(idx)}
-                  className="skeuo-folio p-2 cursor-pointer group relative hover:ring-2 hover:ring-[#B45309] transition-all"
-                >
-                  <div className="flex items-center justify-between font-skeuo-mono text-[10px] font-bold text-[#4A3523] mb-1.5">
-                    <span className="truncate max-w-[160px]">{art.doc_name}</span>
-                    <span className="text-[#854D0E]">p.{art.page}</span>
-                  </div>
-                  <div className="relative border border-[#B8A37E] bg-white">
-                    <div className="absolute inset-0 bg-[#23150B]/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                      <Expand className="w-6 h-6 text-[#FDE047]" />
+          {/* Highlighted Page Folios Tray */}
+          <div className="skeuo-folio p-5">
+            <div className="flex items-center justify-between border-b border-[#C4AF86] pb-3 mb-4">
+              <h3 className="font-bold text-xs uppercase tracking-wider text-[#4A3523] flex items-center gap-1.5">
+                <Paperclip className="w-3.5 h-3.5 text-[#854D0E]" /> Page Folios
+              </h3>
+              <span className="skeuo-well px-2.5 py-0.5 font-skeuo-mono text-xs font-bold text-[#78350F]">
+                {artifacts.length}
+              </span>
+            </div>
+
+            <div className="space-y-4 max-h-[68vh] overflow-y-auto pr-1">
+              {isRenderingArtifacts ? (
+                <p className="font-skeuo-mono text-xs font-semibold text-[#6B4E31] animate-pulse">
+                  Marking manuscript pages...
+                </p>
+              ) : artifacts.length > 0 ? (
+                artifacts.map((art, idx) => (
+                  <div
+                    key={`${art.url}-${idx}`}
+                    onClick={() => setModalIndex(idx)}
+                    className="bg-[#FAF4E6] border border-[#B8A37E] rounded p-2 cursor-pointer group relative hover:ring-2 hover:ring-[#B45309] shadow-xs transition-all"
+                  >
+                    <div className="flex items-center justify-between font-skeuo-mono text-[10px] font-bold text-[#4A3523] mb-1.5">
+                      <span className="truncate max-w-[160px]">{art.doc_name}</span>
+                      <span className="text-[#854D0E]">p.{art.page}</span>
                     </div>
-                    <img
-                      src={`/${art.url}`}
-                      alt={`${art.doc_name} Page ${art.page}`}
-                      className="w-full"
-                    />
+                    <div className="relative border border-[#B8A37E] bg-white">
+                      <div className="absolute inset-0 bg-[#23150B]/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                        <Expand className="w-6 h-6 text-[#FDE047]" />
+                      </div>
+                      <img
+                        src={`/${art.url}`}
+                        alt={`${art.doc_name} Page ${art.page}`}
+                        className="w-full"
+                      />
+                    </div>
                   </div>
-                </div>
-              ))
-            ) : (
-              <p className="font-skeuo-mono text-xs text-[#6B4E31] leading-relaxed">
-                Yellow-highlighted manuscript pages appear here automatically when citations are
-                matched.
-              </p>
-            )}
+                ))
+              ) : (
+                <p className="font-skeuo-mono text-xs text-[#6B4E31] leading-relaxed">
+                  Yellow-highlighted manuscript pages appear here automatically when citations are
+                  matched.
+                </p>
+              )}
+            </div>
           </div>
         </aside>
       </div>
@@ -839,7 +872,7 @@ export default function WorkbenchPage() {
           }}
           className="fixed inset-0 bg-[#140D08]/80 backdrop-blur-xs flex items-center justify-center z-50 p-4"
         >
-          <div className="skeuo-parchment max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+          <div className="skeuo-folio max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
             <div className="skeuo-leather px-5 py-3 flex items-center justify-between">
               <span className="font-skeuo-mono text-xs font-bold text-[#F3D17A]">
                 {artifacts[modalIndex].doc_name} — Page {artifacts[modalIndex].page} ({modalIndex + 1}
@@ -848,7 +881,9 @@ export default function WorkbenchPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setModalIndex((modalIndex - 1 + artifacts.length) % artifacts.length)}
+                  onClick={() =>
+                    setModalIndex((modalIndex - 1 + artifacts.length) % artifacts.length)
+                  }
                   className="skeuo-ivory-btn p-1.5 cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -869,7 +904,7 @@ export default function WorkbenchPage() {
                 </button>
               </div>
             </div>
-            <div className="p-4 overflow-auto flex-1 flex items-center justify-center bg-[#231810]">
+            <div className="p-4 overflow-auto flex-1 flex items-center justify-center bg-[#21160F]">
               <img
                 src={`/${artifacts[modalIndex].url}`}
                 alt="Highlighted Citation Page"

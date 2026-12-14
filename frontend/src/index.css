@@ -3,7 +3,7 @@
 @layer base {
   body {
     font-family: 'Lora', Georgia, Cambria, serif;
-    background-color: #241911;
+    background-color: #21160F;
     color: #2B1D12;
   }
 }
@@ -12,73 +12,93 @@
   font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Rich Walnut Study Desk Texture */
+/* Rich Walnut Study Desk Texture with Warm Lamp Vignette */
 .skeuo-wood {
-  background-color: #231810;
+  background-color: #21160F;
   background-image:
-    radial-gradient(ellipse at top, rgba(120, 76, 42, 0.25), transparent 70%),
+    radial-gradient(circle at 50% 18%, rgba(168, 108, 56, 0.24), transparent 65%),
     repeating-linear-gradient(
       90deg,
       rgba(255, 255, 255, 0.015) 0px,
       rgba(255, 255, 255, 0.015) 2px,
-      rgba(0, 0, 0, 0.14) 2px,
-      rgba(0, 0, 0, 0.14) 6px
+      rgba(0, 0, 0, 0.16) 2px,
+      rgba(0, 0, 0, 0.16) 7px
     );
 }
 
-/* Stitched Saddle Leather Header / Trim */
+/* Stitched Saddle Leather Surface */
 .skeuo-leather {
-  background: linear-gradient(180deg, #472E1D 0%, #332013 100%);
-  border: 1px solid #1B1009;
+  background: linear-gradient(180deg, #4A2F1D 0%, #2F1D11 100%);
+  border: 1px solid #170D07;
   box-shadow:
-    inset 0 1px 0 rgba(255, 214, 170, 0.18),
-    0 6px 14px rgba(0, 0, 0, 0.55);
+    inset 0 1px 0 rgba(255, 214, 170, 0.2),
+    0 8px 18px rgba(0, 0, 0, 0.55);
   position: relative;
 }
 
-/* Stacked Archival Parchment Sheet */
+.skeuo-leather::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px dashed rgba(234, 198, 142, 0.28);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* Hanging Crimson/Saddle Bookmark Ribbon */
+.skeuo-ribbon {
+  background: linear-gradient(180deg, #7F1D1D 0%, #581111 100%);
+  border-left: 1px solid #991B1B;
+  border-right: 1px solid #3B0909;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.55);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 86%, 0 100%);
+}
+
+/* Stacked Archival Parchment Sheet with Red Ledger Margin */
 .skeuo-parchment {
-  background: linear-gradient(180deg, #FAF4E6 0%, #F1E6CE 100%);
-  border: 1px solid #C8B48E;
+  background:
+    linear-gradient(90deg, transparent 26px, rgba(185, 28, 28, 0.16) 26px, rgba(185, 28, 28, 0.16) 27px, transparent 27px),
+    linear-gradient(180deg, #FAF4E6 0%, #F0E4CA 100%);
+  border: 1px solid #C6B18B;
   border-radius: 6px;
   box-shadow:
     inset 0 1px 0 #FFFFFF,
-    inset 0 0 24px rgba(166, 130, 76, 0.14),
+    inset 0 0 28px rgba(166, 130, 76, 0.15),
     0 2px 0 #DFD1B4,
-    0 4px 0 #CBB996,
-    0 10px 22px rgba(0, 0, 0, 0.45);
+    0 4px 0 #C9B793,
+    0 12px 24px rgba(0, 0, 0, 0.48);
 }
 
-/* Slightly Aged Secondary Sheet (Pro / Contra) */
+/* Clean Secondary Folio Sheet */
 .skeuo-folio {
-  background: linear-gradient(180deg, #F8F1E1 0%, #EDE0C4 100%);
-  border: 1px solid #C4AF86;
+  background: linear-gradient(180deg, #F8F1E1 0%, #ECE0C4 100%);
+  border: 1px solid #C2AD84;
   border-radius: 6px;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 6px 16px rgba(0, 0, 0, 0.4);
+    0 6px 16px rgba(0, 0, 0, 0.42);
 }
 
 /* Recessed Ink-Well Input */
 .skeuo-well {
-  background: #EAE0CA;
-  border: 1px solid #A89470;
+  background: #E8DEC8;
+  border: 1px solid #A48F6B;
   border-radius: 5px;
   box-shadow:
-    inset 0 2px 5px rgba(43, 29, 18, 0.25),
-    0 1px 0 rgba(255, 255, 255, 0.8);
+    inset 0 2px 6px rgba(43, 29, 18, 0.28),
+    0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
-/* Brushed Brass Tactile Button */
+/* Brushed Brass Plaque & Button */
 .skeuo-brass-btn {
-  background: linear-gradient(180deg, #F3D17A 0%, #D49E35 55%, #B57E1D 100%);
+  background: linear-gradient(180deg, #F4D483 0%, #D49E35 55%, #B07919 100%);
   color: #231507;
-  border: 1px solid #78500D;
+  border: 1px solid #754D0B;
   border-radius: 5px;
-  text-shadow: 0 1px 0 rgba(255, 244, 210, 0.65);
+  text-shadow: 0 1px 0 rgba(255, 245, 214, 0.7);
   box-shadow:
-    inset 0 1px 0 rgba(255, 250, 230, 0.8),
-    0 3px 5px rgba(0, 0, 0, 0.45);
+    inset 0 1px 0 rgba(255, 250, 232, 0.85),
+    0 3px 6px rgba(0, 0, 0, 0.48);
   transition: transform 0.08s ease, filter 0.12s ease, box-shadow 0.08s ease;
 }
 
@@ -95,13 +115,13 @@
 
 /* Ivory / Bone Secondary Button */
 .skeuo-ivory-btn {
-  background: linear-gradient(180deg, #FFFDF8 0%, #E7DBC2 100%);
+  background: linear-gradient(180deg, #FFFDF8 0%, #E6D9BF 100%);
   color: #2B1D12;
-  border: 1px solid #A8936E;
+  border: 1px solid #A5906B;
   border-radius: 5px;
   box-shadow:
     inset 0 1px 0 #FFFFFF,
-    0 2px 4px rgba(0, 0, 0, 0.28);
+    0 2px 4px rgba(0, 0, 0, 0.3);
   transition: transform 0.08s ease, filter 0.12s ease;
 }
 
@@ -116,12 +136,12 @@
 
 /* Crimson Wax Seal Badge */
 .skeuo-wax-seal {
-  background: radial-gradient(circle at 35% 30%, #B91C1C, #7F1D1D);
+  background: radial-gradient(circle at 35% 30%, #C22525, #7A1616);
   color: #FEF2F2;
   border: 1px solid #450A0A;
   box-shadow:
-    inset 0 1px 2px rgba(255, 180, 180, 0.45),
-    0 2px 5px rgba(0, 0, 0, 0.4);
+    inset 0 1px 2px rgba(255, 190, 190, 0.45),
+    0 3px 6px rgba(0, 0, 0, 0.45);
 }
 
 ::-webkit-scrollbar {
@@ -129,7 +149,7 @@
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #1D130C;
+  background: #1B110B;
 }
 ::-webkit-scrollbar-thumb {
   background: #6B4C32;
