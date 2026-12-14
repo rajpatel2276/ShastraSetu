@@ -1,5 +1,6 @@
 import os
 import re
+import hmac
 import json
 import time
 import base64
@@ -9,9 +10,10 @@ import logging
 import mimetypes
 import requests
 from typing import Optional
+from collections import defaultdict
 from dotenv import load_dotenv
 from pydantic import BaseModel
-from fastapi import FastAPI, HTTPException, UploadFile, File, BackgroundTasks
+from fastapi import FastAPI, HTTPException, UploadFile, File, BackgroundTasks, Header, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from qdrant_client import models
@@ -29,6 +31,40 @@ app.mount("/data", StaticFiles(directory="data"), name="data")
 
 # Tracks background PDF ingestion jobs so large treatises never hit Cloudflare's 100s timeout
 INGESTION_TASKS: dict[str, dict] = {}
+
+# Admin secret for protecting mutating endpoints (/upload_pdf, /documents DELETE) over public tunnels
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "shastrasetu-admin")
+
+# Simple sliding-window rate limiter (max 15 evaluations per minute per client IP)
+RATE_LIMIT_WINDOW = 60
+RATE_LIMIT_MAX = 15
+_REQUEST_LOG: dict[str, list[float]] = defaultdict(list)
+
+
+def _verify_admin_token(x_admin_token: Optional[str]) -> None:
+    """Validates admin token using constant-time comparison to prevent timing attacks."""
+    if not x_admin_token or not hmac.compare_digest(x_admin_token, ADMIN_PASSWORD):
+        raise HTTPException(
+            status_code=401,
+            detail="Admin authentication required. Click 'Unlock Admin' in the sidebar."
+        )
+
+
+def _check_rate_limit(client_ip: str) -> None:
+    """Protects Gemini API quota against burst spam over public Cloudflare Tunnel links."""
+    now = time.time()
+    recent = [ts for ts in _REQUEST_LOG[client_ip] if now - ts < RATE_LIMIT_WINDOW]
+    if len(recent) >= RATE_LIMIT_MAX:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Rate limit exceeded ({RATE_LIMIT_MAX} claims/min). Please wait a few seconds."
+        )
+    recent.append(now)
+    _REQUEST_LOG[client_ip] = recent
+
+
+class AuthRequest(BaseModel):
+    password: str
 
 
 class ArtifactRequest(BaseModel):
@@ -66,8 +102,19 @@ def _build_gemini_parts(prompt: str, image_paths: list[str]) -> list[dict]:
     return parts
 
 
+@app.post("/auth/verify")
+async def verify_auth(payload: AuthRequest):
+    """Verifies admin password and returns session token status."""
+    if hmac.compare_digest(payload.password, ADMIN_PASSWORD):
+        return {"authenticated": True, "token": ADMIN_PASSWORD}
+    raise HTTPException(status_code=401, detail="Invalid admin password.")
+
+
 @app.post("/evaluate_claim")
-async def evaluate_claim(request: ClaimRequest):
+async def evaluate_claim(request: ClaimRequest, raw_request: Request):
+    client_ip = raw_request.client.host if raw_request.client else "unknown"
+    _check_rate_limit(client_ip)
+
     server_start = time.time()
     print("\n=== 🔍 BACKEND PROFILING STARTED ===")
     print(
@@ -117,7 +164,6 @@ async def evaluate_claim(request: ClaimRequest):
                 }
             }
 
-            llm_start = time.time()
             ttft_val = None
             full_text = ""
 
@@ -294,8 +340,14 @@ def _run_background_ingestion(temp_path: str, original_filename: str, safe_filen
 
 
 @app.post("/upload_pdf")
-async def upload_pdf(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
-    """Saves uploaded PDF immediately and processes ONNX embeddings in the background."""
+async def upload_pdf(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    x_admin_token: Optional[str] = Header(default=None)
+):
+    """Protected endpoint: saves uploaded PDF and processes ONNX embeddings in the background."""
+    _verify_admin_token(x_admin_token)
+
     if not file.filename or not file.filename.lower().endswith('.pdf'):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
@@ -332,9 +384,15 @@ async def ingestion_status():
 
 
 @app.delete("/documents/{filename}")
-async def delete_document(filename: str):
-    """Manually deletes a specific PDF from disk and purges its vectors and extracted figures."""
-    file_path = os.path.join("data/pdfs", filename)
+async def delete_document(
+    filename: str,
+    x_admin_token: Optional[str] = Header(default=None)
+):
+    """Protected endpoint: deletes a PDF from disk and purges its vectors and extracted figures."""
+    _verify_admin_token(x_admin_token)
+
+    safe_name = os.path.basename(filename)
+    file_path = os.path.join("data/pdfs", safe_name)
 
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="File not found.")
@@ -355,8 +413,7 @@ async def delete_document(filename: str):
             )
         )
 
-        # Clean up extracted figures associated with this PDF
-        stem = os.path.splitext(filename)[0]
+        stem = os.path.splitext(safe_name)[0]
         if os.path.exists("data/figures"):
             for fig_file in os.listdir("data/figures"):
                 if fig_file.startswith(f"{stem}_p") and fig_file.endswith(".png"):
@@ -365,9 +422,9 @@ async def delete_document(filename: str):
                     except OSError:
                         pass
 
-        INGESTION_TASKS.pop(filename, None)
-        print(f"🗑️ Successfully deleted {filename} and purged its vectors & figures.")
-        return {"status": "success", "message": f"Deleted {filename}"}
+        INGESTION_TASKS.pop(safe_name, None)
+        print(f"🗑️ Successfully deleted {safe_name} and purged its vectors & figures.")
+        return {"status": "success", "message": f"Deleted {safe_name}"}
     except Exception as e:
         print(f"⚠️ Delete Error: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))

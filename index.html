@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Debate RAG Engine | Multimodal Claim Verification</title>
+    <title>ShastraSetu | Multimodal Debate & Evidence Engine</title>
+    <link rel="icon" href="data:,">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -30,25 +31,38 @@
 </head>
 <body class="min-h-screen flex flex-col md:flex-row">
 
-    <!-- Left Sidebar: Knowledge Base Manager & Scope Filter -->
+    <!-- Left Sidebar: Knowledge Base Manager, Scope Filter & Admin Lock -->
     <aside class="w-full md:w-80 bg-[#0d0d10] border-b md:border-b-0 md:border-r border-zinc-800/80 p-5 flex flex-col justify-between shrink-0">
         <div>
-            <div class="flex items-center gap-2.5 mb-6">
-                <div class="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
-                    <i class="fa-solid fa-scale-balanced text-sm"></i>
+            <div class="flex items-center justify-between gap-2 mb-6">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
+                        <i class="fa-solid fa-scale-balanced text-sm"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-sm font-bold tracking-wider uppercase text-zinc-100">ShastraSetu</h1>
+                        <p class="text-[11px] font-tech text-zinc-500">0-VRAM ONNX Multimodal</p>
+                    </div>
                 </div>
-                <div>
-                    <h1 class="text-sm font-bold tracking-wider uppercase text-zinc-100">Debate RAG</h1>
-                    <p class="text-[11px] font-tech text-zinc-500">0-VRAM ONNX Multimodal</p>
-                </div>
+
+                <!-- Admin Auth Pill -->
+                <button id="adminAuthBtn" type="button" onclick="toggleAdminAuth()"
+                    title="Unlock admin privileges to upload or delete PDFs"
+                    class="px-2 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-[10px] font-tech text-zinc-400 flex items-center gap-1.5 transition-colors cursor-pointer">
+                    <i id="adminAuthIcon" class="fa-solid fa-lock text-amber-400"></i>
+                    <span id="adminAuthLabel">Public</span>
+                </button>
             </div>
 
-            <!-- Upload Zone -->
+            <!-- Upload Zone (Admin Protected) -->
             <div class="mb-6">
-                <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">
-                    Ingest Treatise / PDF
-                </label>
-                <label for="pdfUpload" class="flex flex-col items-center justify-center w-full h-24 border border-dashed border-zinc-700 hover:border-indigo-500/70 rounded-lg cursor-pointer bg-zinc-900/40 hover:bg-zinc-900/80 transition-colors">
+                <div class="flex items-center justify-between mb-2">
+                    <label class="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                        Ingest Treatise / PDF
+                    </label>
+                    <span id="uploadLockHint" class="text-[10px] font-tech text-amber-400/90">Admin Only</span>
+                </div>
+                <label id="uploadDropzone" for="pdfUpload" class="flex flex-col items-center justify-center w-full h-24 border border-dashed border-zinc-700 hover:border-indigo-500/70 rounded-lg cursor-pointer bg-zinc-900/40 hover:bg-zinc-900/80 transition-colors">
                     <i class="fa-solid fa-cloud-arrow-up text-zinc-400 text-lg mb-1"></i>
                     <span class="text-xs text-zinc-300 font-medium">Click to upload PDF</span>
                     <span class="text-[10px] font-tech text-zinc-500 mt-0.5">Background ONNX Indexing</span>
@@ -151,6 +165,29 @@
         </div>
     </main>
 
+    <!-- Admin Unlock Modal -->
+    <div id="authModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50 p-4" onclick="if(event.target===this)closeAuthModal()">
+        <div class="bg-[#121215] border border-zinc-700 rounded-xl max-w-sm w-full p-5 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-xs font-bold uppercase tracking-widest text-indigo-400 flex items-center gap-2">
+                    <i class="fa-solid fa-shield-halved"></i> Admin Authentication
+                </h3>
+                <button type="button" onclick="closeAuthModal()" class="text-zinc-400 hover:text-zinc-200 text-xs cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p class="text-xs text-zinc-400 mb-3">Enter the admin password (<code class="text-zinc-300">ADMIN_PASSWORD</code>) to unlock PDF uploads and deletions.</p>
+            <input id="adminPasswordInput" type="password" placeholder="Admin password..."
+                class="w-full bg-zinc-950 border border-zinc-800 focus:border-indigo-500 focus:outline-none rounded-lg px-3 py-2 text-xs text-zinc-100 mb-2"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();submitAdminLogin();}">
+            <div id="authErrorMsg" class="text-[11px] font-tech text-red-400 mb-3 hidden"></div>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeAuthModal()" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-300 cursor-pointer">Cancel</button>
+                <button type="button" onclick="submitAdminLogin()" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white cursor-pointer">Unlock</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Fullscreen Artifact Carousel Modal -->
     <div id="stepModal" class="fixed inset-0 bg-black/85 backdrop-blur-sm hidden items-center justify-center z-50 p-4" onclick="if(event.target===this)closeModal()">
         <div class="bg-[#121215] border border-zinc-700 rounded-xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
@@ -183,11 +220,82 @@
         let debateHistory = [];
         let allAvailableDocs = [];
         let selectedDocs = new Set();
+        let adminToken = sessionStorage.getItem("shastrasetu_admin_token") || "";
 
         function escapeHtml(str) {
             const div = document.createElement("div");
             div.textContent = str;
             return div.innerHTML;
+        }
+
+        function updateAuthUI() {
+            const icon = document.getElementById("adminAuthIcon");
+            const label = document.getElementById("adminAuthLabel");
+            const lockHint = document.getElementById("uploadLockHint");
+            const isUnlocked = Boolean(adminToken);
+
+            if (isUnlocked) {
+                icon.className = "fa-solid fa-lock-open text-emerald-400";
+                label.textContent = "Admin";
+                label.className = "text-emerald-300";
+                lockHint.textContent = "Unlocked";
+                lockHint.className = "text-[10px] font-tech text-emerald-400";
+            } else {
+                icon.className = "fa-solid fa-lock text-amber-400";
+                label.textContent = "Public";
+                label.className = "text-zinc-400";
+                lockHint.textContent = "Admin Only";
+                lockHint.className = "text-[10px] font-tech text-amber-400/90";
+            }
+            renderDocumentList();
+        }
+
+        function toggleAdminAuth() {
+            if (adminToken) {
+                adminToken = "";
+                sessionStorage.removeItem("shastrasetu_admin_token");
+                updateAuthUI();
+                return;
+            }
+            const modal = document.getElementById("authModal");
+            document.getElementById("authErrorMsg").classList.add("hidden");
+            document.getElementById("adminPasswordInput").value = "";
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+            setTimeout(() => document.getElementById("adminPasswordInput").focus(), 50);
+        }
+
+        function closeAuthModal() {
+            const modal = document.getElementById("authModal");
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+        }
+
+        async function submitAdminLogin() {
+            const pwdInput = document.getElementById("adminPasswordInput");
+            const errEl = document.getElementById("authErrorMsg");
+            const password = pwdInput.value;
+
+            try {
+                const res = await fetch("/auth/verify", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ password })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    errEl.textContent = data.detail || "Invalid password.";
+                    errEl.classList.remove("hidden");
+                    return;
+                }
+                adminToken = data.token;
+                sessionStorage.setItem("shastrasetu_admin_token", adminToken);
+                closeAuthModal();
+                updateAuthUI();
+            } catch (err) {
+                errEl.textContent = err.message;
+                errEl.classList.remove("hidden");
+            }
         }
 
         function updateScopeIndicators() {
@@ -240,6 +348,12 @@
             listEl.innerHTML = allAvailableDocs.map(doc => {
                 const checked = selectedDocs.has(doc) ? "checked" : "";
                 const safeDocAttr = escapeHtml(doc);
+                const deleteBtn = adminToken
+                    ? `<button type="button" onclick="deleteDocument('${encodeURIComponent(doc)}')" title="Delete source"
+                        class="text-zinc-500 hover:text-red-400 transition-colors cursor-pointer shrink-0">
+                        <i class="fa-solid fa-trash-can"></i>
+                       </button>`
+                    : "";
                 return `
                     <div class="flex items-center justify-between bg-zinc-900/70 border border-zinc-800/80 rounded-lg px-2.5 py-2 text-xs group gap-2">
                         <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer select-none" title="${safeDocAttr}">
@@ -250,10 +364,7 @@
                                 <i class="fa-regular fa-file-pdf text-indigo-400 mr-1"></i>${safeDocAttr}
                             </span>
                         </label>
-                        <button type="button" onclick="deleteDocument('${encodeURIComponent(doc)}')" title="Delete source"
-                            class="text-zinc-500 hover:text-red-400 transition-colors cursor-pointer shrink-0">
-                            <i class="fa-solid fa-trash-can"></i>
-                        </button>
+                        ${deleteBtn}
                     </div>
                 `;
             }).join("");
@@ -399,7 +510,6 @@
                 const prevSet = new Set(allAvailableDocs);
                 allAvailableDocs = docs;
 
-                // Keep existing user selections; auto-select any newly uploaded PDFs
                 const updatedSelection = new Set();
                 for (const d of docs) {
                     if (selectedDocs.has(d) || (autoSelectNew && !prevSet.has(d))) {
@@ -449,6 +559,12 @@
             const file = event.target.files[0];
             if (!file) return;
 
+            if (!adminToken) {
+                event.target.value = "";
+                toggleAdminAuth();
+                return;
+            }
+
             const statusEl = document.getElementById("uploadStatus");
             statusEl.classList.remove("hidden");
             statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-indigo-400 mr-1"></i> Uploading "${escapeHtml(file.name)}"...`;
@@ -457,10 +573,19 @@
             formData.append("file", file);
 
             try {
-                const res = await fetch("/upload_pdf", { method: "POST", body: formData });
+                const res = await fetch("/upload_pdf", {
+                    method: "POST",
+                    headers: { "X-Admin-Token": adminToken },
+                    body: formData
+                });
                 const data = await res.json();
 
                 if (!res.ok) {
+                    if (res.status === 401) {
+                        adminToken = "";
+                        sessionStorage.removeItem("shastrasetu_admin_token");
+                        updateAuthUI();
+                    }
                     statusEl.innerHTML = `<span class="text-red-400">Error: ${escapeHtml(data.detail || "Upload failed")}</span>`;
                     return;
                 }
@@ -480,12 +605,23 @@
         }
 
         async function deleteDocument(encodedFilename) {
+            if (!adminToken) {
+                toggleAdminAuth();
+                return;
+            }
             const filename = decodeURIComponent(encodedFilename);
             try {
-                const res = await fetch(`/documents/${encodedFilename}`, { method: "DELETE" });
+                const res = await fetch(`/documents/${encodedFilename}`, {
+                    method: "DELETE",
+                    headers: { "X-Admin-Token": adminToken }
+                });
                 if (res.ok) {
                     selectedDocs.delete(filename);
                     await loadDocuments(false);
+                } else if (res.status === 401) {
+                    adminToken = "";
+                    sessionStorage.removeItem("shastrasetu_admin_token");
+                    updateAuthUI();
                 }
             } catch (err) {
                 console.error("Delete failed:", err);
@@ -504,7 +640,7 @@
                 : "";
 
             const mdContent = [
-                `# Debate RAG Verification Report`,
+                `# ShastraSetu Verification Report`,
                 `- **Timestamp:** ${timestamp}`,
                 `- **Mode:** ${allowWebSearch ? "Hybrid (Local PDFs + Web Fallback)" : "Strict Local PDF Verification"}`,
                 `- **Scoped Sources:** ${scopedDocs.join(", ") || "None"}`,
@@ -616,6 +752,12 @@
                     })
                 });
 
+                if (!response.ok) {
+                    const errPayload = await response.json().catch(() => ({}));
+                    verdictEl.innerHTML = `<span class="text-red-400">${escapeHtml(errPayload.detail || `HTTP ${response.status}`)}</span>`;
+                    return;
+                }
+
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder("utf-8");
                 let buffer = "";
@@ -725,6 +867,7 @@
             }
         }
 
+        updateAuthUI();
         loadDocuments(true);
     </script>
 </body>

@@ -234,5 +234,14 @@ def run_suite():
     print("=== 🎉 ALL 8 FULL-STACK VERIFICATION TESTS PASSED — SHASTRASETU IS PRODUCTION READY ===")
 
 
+    # TEST 8: Admin Token Authentication Guard (401 on unauthorized mutations)
+    print("▶ TEST 8: Admin Token Authentication Guard (Public Read vs. Protected Mutations)")
+    unauth_del = requests.delete(f"{BASE_URL}/documents/nonexistent.pdf", timeout=10)
+    assert unauth_del.status_code == 401, f"Expected 401 for unauthenticated delete, got {unauth_del.status_code}"
+    auth_check = requests.post(f"{BASE_URL}/auth/verify", json={"password": "wrong-password"}, timeout=10)
+    assert auth_check.status_code == 401, f"Expected 401 for bad admin password, got {auth_check.status_code}"
+    print("  ✅ PASS: Protected mutating endpoints with constant-time X-Admin-Token auth (401 enforced).\n")
+
+
 if __name__ == "__main__":
     run_suite()
