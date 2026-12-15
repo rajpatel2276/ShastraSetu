@@ -3,6 +3,11 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import ShastraCrest from "../components/ShastraCrest";
 import {
+  parseSections,
+  detectVerdictStatus,
+  formatDocDisplayName
+} from "../utils/debateParser";
+import {
   UploadCloud,
   Trash2,
   Gavel,
@@ -17,7 +22,9 @@ import {
   CheckCircle2,
   XCircle,
   Sparkles,
-  Paperclip
+  Paperclip,
+  Copy,
+  Check
 } from "lucide-react";
 
 const SAMPLE_CLAIMS = [
@@ -35,19 +42,7 @@ const SAMPLE_CLAIMS = [
   }
 ];
 
-function parseSections(rawText) {
-  const supMatch = rawText.split(/###\s*SUPPORTING EVIDENCE/i)[1] || "";
-  const refSplit = supMatch.split(/###\s*REFUTING EVIDENCE/i);
-  const supporting = (refSplit[0] || "").trim();
-
-  const verSplit = (refSplit[1] || "").split(/###\s*FINAL VERDICT/i);
-  const refuting = (verSplit[0] || "").trim();
-  const verdict = (verSplit[1] || "").trim();
-
-  return { supporting, refuting, verdict };
-}
-
-function CitationText({ text, artifactLookup, onOpenSlide }) {
+function CitationText({ text, artifactLookup, onOpenSlide, onHoverSlide }) {
   if (!text) return null;
   const regex = /\[([^\],\n]+\.pdf),\s*Page\s*(\d+)\]/gi;
   const parts = [];
@@ -69,11 +64,13 @@ function CitationText({ text, artifactLookup, onOpenSlide }) {
           key={`${key}-${match.index}`}
           type="button"
           onClick={() => onOpenSlide(slideIdx)}
-          title="Inspect yellow-highlighted manuscript page"
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 bg-[#FEF08A] hover:bg-[#FDE047] text-[#422006] border border-[#B45309] rounded shadow-xs font-bold text-[11px] font-skeuo-mono cursor-pointer"
+          onMouseEnter={() => onHoverSlide && onHoverSlide(slideIdx)}
+          onMouseLeave={() => onHoverSlide && onHoverSlide(null)}
+          title={`Inspect ${docName}, Page ${pageNum}`}
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 bg-[#FEF08A] hover:bg-[#FDE047] text-[#422006] border border-[#B45309] rounded shadow-xs font-bold text-[11px] font-skeuo-mono cursor-pointer transition-transform hover:-translate-y-0.5"
         >
           <span>
-            {docName}, p.{pageNum}
+            {formatDocDisplayName(docName).slice(0, 22)}, p.{pageNum}
           </span>
         </button>
       );
@@ -111,12 +108,14 @@ export default function WorkbenchPage() {
   const [streamError, setStreamError] = useState("");
   const [telemetry, setTelemetry] = useState(null);
   const [lastEvaluation, setLastEvaluation] = useState(null);
+  const [copiedField, setCopiedField] = useState(null);
 
   // Visual Citations & Lightbox Modal State
   const [artifacts, setArtifacts] = useState([]);
   const [artifactLookup, setArtifactLookup] = useState({});
   const [isRenderingArtifacts, setIsRenderingArtifacts] = useState(false);
   const [modalIndex, setModalIndex] = useState(null);
+  const [hoveredSlideIdx, setHoveredSlideIdx] = useState(null);
 
   const loadDocuments = async (autoSelectNew = true) => {
     try {
@@ -243,6 +242,13 @@ export default function WorkbenchPage() {
     });
   };
 
+  const copyText = (field, text) => {
+    if (!text) return;
+    navigator.clipboard.writeText(text);
+    setCopiedField(field);
+    setTimeout(() => setCopiedField(null), 1600);
+  };
+
   const resetThread = () => {
     setDebateHistory([]);
     setLastEvaluation(null);
@@ -285,7 +291,7 @@ export default function WorkbenchPage() {
       `- **Scoped Sources:** ${scopedDocs.join(", ") || "None"}`,
       `- **Round:** ${debateHistory.length}`,
       telemetryLine,
-      `- **Claim:** "${claim}"`,
+      `- **Claim (Pratijna):** "${claim}"`,
       `\n---\n`,
       fullText.trim(),
       artifactSection
@@ -437,13 +443,13 @@ export default function WorkbenchPage() {
     }
   };
 
+  const verdictSeal = detectVerdictStatus(sections.verdict);
+
   return (
     <div className="min-h-screen skeuo-wood p-4 sm:p-6">
-      {/* Main 3-Column Desk Layout (No Generic Top Navbar — Desk Hardware Embedded Directly) */}
       <div className="max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Column 1: Leather-Bound Manuscript Drawer */}
         <aside className="lg:col-span-3 space-y-4">
-          {/* Embedded Brass & Leather Brand Plate */}
           <Link
             to="/"
             className="skeuo-leather rounded-lg px-4 py-3 flex items-center justify-between group"
@@ -457,7 +463,7 @@ export default function WorkbenchPage() {
                   ShastraSetu
                 </div>
                 <div className="font-skeuo-mono text-[10px] text-[#C8AE82]">
-                  STUDY DESK INDEX
+                  SHASTRARTHA DESK
                 </div>
               </div>
             </div>
@@ -466,7 +472,6 @@ export default function WorkbenchPage() {
             </span>
           </Link>
 
-          {/* Parchment Source Scope Card */}
           <div className="skeuo-folio p-5 space-y-5">
             <div className="flex items-center justify-between border-b border-[#C4AF86] pb-3">
               <h2 className="font-bold text-xs uppercase tracking-wider text-[#4A3523]">
@@ -477,7 +482,6 @@ export default function WorkbenchPage() {
               </span>
             </div>
 
-            {/* Recessed Upload Tray */}
             <label
               htmlFor="pdfSkeuoUpload"
               className="block w-full skeuo-well hover:brightness-102 p-4 text-center cursor-pointer transition-all"
@@ -513,7 +517,6 @@ export default function WorkbenchPage() {
               </div>
             )}
 
-            {/* Checkbox List */}
             <div>
               <div className="flex items-center justify-between mb-2.5">
                 <span className="font-skeuo-mono text-[11px] font-bold uppercase text-[#6B4E31]">
@@ -552,7 +555,7 @@ export default function WorkbenchPage() {
                           className="w-4 h-4 accent-[#854D0E] cursor-pointer shrink-0"
                         />
                         <span className="truncate font-skeuo-mono text-[11px] font-semibold text-[#23150B]">
-                          {doc}
+                          {formatDocDisplayName(doc)}
                         </span>
                       </label>
                       <button
@@ -571,14 +574,13 @@ export default function WorkbenchPage() {
           </div>
         </aside>
 
-        {/* Column 2: Claim Inquiry Sheet + Sealed Verdict + Pro/Contra Folios */}
+        {/* Column 2: Pratijna Proposition Sheet + Nirnaya Verdict + Siddhanta/Purvapaksha Folios */}
         <main className="lg:col-span-6 space-y-6">
-          {/* Red-Ruled Claim Input Sheet */}
           <div className="skeuo-parchment pl-10 pr-6 py-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <span className="skeuo-wax-seal px-2.5 py-0.5 rounded font-skeuo-mono text-[11px] font-bold uppercase">
-                  ROUND {debateHistory.length + 1}
+                  PRATIJNA • ROUND {debateHistory.length + 1}
                 </span>
                 <span className="font-skeuo-mono text-xs font-semibold text-[#5C3D1E]">
                   {selectedDocs.size === allDocs.length
@@ -598,7 +600,6 @@ export default function WorkbenchPage() {
                   </button>
                 )}
 
-                {/* Tactile Hardware Toggle Switch for Web Fallback */}
                 <button
                   type="button"
                   onClick={() => setAllowWebSearch((v) => !v)}
@@ -628,8 +629,8 @@ export default function WorkbenchPage() {
                 onChange={(e) => setClaimInput(e.target.value)}
                 placeholder={
                   debateHistory.length > 0
-                    ? "Inquire further into the ruling..."
-                    : "Inscribe a proposition to examine across your manuscripts..."
+                    ? "Inquire further into the Nirnaya ruling..."
+                    : "Inscribe a Pratijna (proposition) to examine across your manuscripts..."
                 }
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
@@ -650,7 +651,6 @@ export default function WorkbenchPage() {
               </button>
             </div>
 
-            {/* Quick Sample Prompts */}
             <div className="pt-2.5 border-t border-[#C8B48E] flex flex-wrap items-center gap-2">
               <span className="font-skeuo-mono text-[11px] font-bold text-[#6B4E31] flex items-center gap-1 mr-1">
                 <Sparkles className="w-3.5 h-3.5 text-[#B45309]" /> Prompts:
@@ -669,28 +669,40 @@ export default function WorkbenchPage() {
             </div>
           </div>
 
-          {/* Brass Telemetry Plaque */}
-          {telemetry && (
-            <div className="skeuo-leather rounded-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 font-skeuo-mono text-xs text-[#EAD6B3]">
-              <div className="flex flex-wrap items-center gap-4">
-                <span>
-                  Rerank:{" "}
-                  <strong className="text-[#F3D17A]">{telemetry.top_rerank_score ?? "N/A"}</strong>
-                </span>
-                <span>Chunks: {telemetry.chunks_retrieved ?? 0}</span>
-                <span>Figs: {telemetry.figures_retrieved ?? 0}</span>
-              </div>
-              <div className="text-[#C8AE82]">
-                {telemetry.ttft_s}s TTFT • {telemetry.total_s}s Total
-              </div>
+          {/* Brass Telemetry Plaque or Live Phase Status */}
+          {isEvaluating ? (
+            <div className="skeuo-leather rounded-md px-4 py-2.5 flex items-center gap-2.5 font-skeuo-mono text-xs text-[#F3D17A]">
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              <span>
+                Running Hybrid CLIP+BM25 Search → MiniLM Cross-Encoder Reranking → Synthesizing
+                Nirnaya...
+              </span>
             </div>
+          ) : (
+            telemetry && (
+              <div className="skeuo-leather rounded-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 font-skeuo-mono text-xs text-[#EAD6B3]">
+                <div className="flex flex-wrap items-center gap-4">
+                  <span>
+                    Rerank:{" "}
+                    <strong className="text-[#F3D17A]">
+                      {telemetry.top_rerank_score ?? "N/A"}
+                    </strong>
+                  </span>
+                  <span>Chunks: {telemetry.chunks_retrieved ?? 0}</span>
+                  <span>Figs: {telemetry.figures_retrieved ?? 0}</span>
+                </div>
+                <div className="text-[#C8AE82]">
+                  {telemetry.ttft_s}s TTFT • {telemetry.total_s}s Total
+                </div>
+              </div>
+            )
           )}
 
           {/* Prior Rounds Log */}
           {debateHistory.length > 0 && (
             <details className="skeuo-folio p-4" open>
               <summary className="font-bold text-xs uppercase tracking-wider text-[#4A3523] cursor-pointer select-none">
-                Examination Log ({debateHistory.length} Round{debateHistory.length > 1 ? "s" : ""})
+                Shastrartha Log ({debateHistory.length} Round{debateHistory.length > 1 ? "s" : ""})
               </summary>
               <div className="mt-3 space-y-2.5">
                 {debateHistory.map((turn, i) => (
@@ -712,18 +724,28 @@ export default function WorkbenchPage() {
             <div className="skeuo-parchment pl-10 pr-6 py-10 text-center space-y-2">
               <h3 className="text-xl font-bold text-[#23150B]">Desk Ready for Examination</h3>
               <p className="font-skeuo-mono text-xs text-[#6B4E31] max-w-md mx-auto">
-                Inscribe a proposition above or choose a sample prompt to weigh affirmative and
-                refuting evidence.
+                Inscribe a proposition above or choose a sample prompt to weigh{" "}
+                <em>Siddhanta</em> and <em>Purvapaksha</em> evidence.
               </p>
             </div>
           ) : (
             <div className="space-y-6">
-              {/* Red-Ruled Sealed Final Verdict Parchment */}
+              {/* Red-Ruled Nirnaya Verdict Parchment with Dynamic Wax Seal */}
               <div className="skeuo-parchment pl-10 pr-6 py-6 border-t-4 border-[#991B1B]">
-                <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#C8B48E]">
-                  <span className="skeuo-wax-seal px-2.5 py-0.5 rounded font-skeuo-mono text-[10px] font-bold uppercase">
-                    FINAL VERDICT
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-[#C8B48E]">
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-bold text-xs uppercase tracking-wider text-[#4A3523]">
+                      NIRNAYA • FINAL VERDICT
+                    </span>
+                    {verdictSeal && (
+                      <span
+                        className={`${verdictSeal.sealClass} px-2.5 py-0.5 rounded-full font-skeuo-mono text-[10px] font-bold uppercase tracking-wider`}
+                      >
+                        {verdictSeal.sanskrit} • {verdictSeal.label}
+                      </span>
+                    )}
+                  </div>
+
                   {lastEvaluation && !isEvaluating && (
                     <button
                       type="button"
@@ -745,23 +767,46 @@ export default function WorkbenchPage() {
                       text={sections.verdict}
                       artifactLookup={artifactLookup}
                       onOpenSlide={setModalIndex}
+                      onHoverSlide={setHoveredSlideIdx}
                     />
                   </div>
                 )}
               </div>
 
-              {/* Pro vs Contra Folios */}
+              {/* Siddhanta (Pro) vs Purvapaksha (Contra) Folios */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="skeuo-folio p-5 border-t-4 border-emerald-800">
-                  <h4 className="font-bold text-xs uppercase tracking-wider text-emerald-950 flex items-center gap-1.5 pb-2.5 mb-3 border-b border-[#C4AF86]">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-700" /> Supporting Evidence
-                  </h4>
+                  <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#C4AF86]">
+                    <div>
+                      <h4 className="font-bold text-xs uppercase tracking-wider text-emerald-950 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-700" /> Siddhanta
+                      </h4>
+                      <span className="font-skeuo-mono text-[10px] text-[#6B4E31]">
+                        SUPPORTING EVIDENCE
+                      </span>
+                    </div>
+                    {sections.supporting && (
+                      <button
+                        type="button"
+                        onClick={() => copyText("sup", sections.supporting)}
+                        title="Copy supporting citations"
+                        className="skeuo-ivory-btn p-1.5 cursor-pointer"
+                      >
+                        {copiedField === "sup" ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-700" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
+                  </div>
                   <div className="font-skeuo-mono text-xs text-[#2B1D12] leading-relaxed whitespace-pre-wrap">
                     {sections.supporting ? (
                       <CitationText
                         text={sections.supporting}
                         artifactLookup={artifactLookup}
                         onOpenSlide={setModalIndex}
+                        onHoverSlide={setHoveredSlideIdx}
                       />
                     ) : isEvaluating ? (
                       "Searching manuscripts..."
@@ -772,15 +817,37 @@ export default function WorkbenchPage() {
                 </div>
 
                 <div className="skeuo-folio p-5 border-t-4 border-rose-800">
-                  <h4 className="font-bold text-xs uppercase tracking-wider text-rose-950 flex items-center gap-1.5 pb-2.5 mb-3 border-b border-[#C4AF86]">
-                    <XCircle className="w-4 h-4 text-rose-700" /> Refuting Evidence
-                  </h4>
+                  <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#C4AF86]">
+                    <div>
+                      <h4 className="font-bold text-xs uppercase tracking-wider text-rose-950 flex items-center gap-1.5">
+                        <XCircle className="w-4 h-4 text-rose-700" /> Purvapaksha
+                      </h4>
+                      <span className="font-skeuo-mono text-[10px] text-[#6B4E31]">
+                        REFUTING EVIDENCE
+                      </span>
+                    </div>
+                    {sections.refuting && (
+                      <button
+                        type="button"
+                        onClick={() => copyText("ref", sections.refuting)}
+                        title="Copy refuting citations"
+                        className="skeuo-ivory-btn p-1.5 cursor-pointer"
+                      >
+                        {copiedField === "ref" ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-700" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
+                  </div>
                   <div className="font-skeuo-mono text-xs text-[#2B1D12] leading-relaxed whitespace-pre-wrap">
                     {sections.refuting ? (
                       <CitationText
                         text={sections.refuting}
                         artifactLookup={artifactLookup}
                         onOpenSlide={setModalIndex}
+                        onHoverSlide={setHoveredSlideIdx}
                       />
                     ) : isEvaluating ? (
                       "Checking counter-evidence..."
@@ -796,7 +863,6 @@ export default function WorkbenchPage() {
 
         {/* Column 3: Researcher Pass + Highlighted Manuscript Page Folios */}
         <aside className="lg:col-span-3 space-y-4 sticky top-6">
-          {/* Leather Scholar Pass Plaque (Replaces Top-Right Navbar Profile) */}
           <div className="skeuo-leather rounded-lg px-4 py-3 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="font-bold text-xs text-[#F7E8C8] truncate">{user?.full_name}</div>
@@ -814,7 +880,6 @@ export default function WorkbenchPage() {
             </button>
           </div>
 
-          {/* Highlighted Page Folios Tray */}
           <div className="skeuo-folio p-5">
             <div className="flex items-center justify-between border-b border-[#C4AF86] pb-3 mb-4">
               <h3 className="font-bold text-xs uppercase tracking-wider text-[#4A3523] flex items-center gap-1.5">
@@ -835,10 +900,16 @@ export default function WorkbenchPage() {
                   <div
                     key={`${art.url}-${idx}`}
                     onClick={() => setModalIndex(idx)}
-                    className="bg-[#FAF4E6] border border-[#B8A37E] rounded p-2 cursor-pointer group relative hover:ring-2 hover:ring-[#B45309] shadow-xs transition-all"
+                    className={`bg-[#FAF4E6] border rounded p-2 cursor-pointer group relative shadow-xs transition-all ${
+                      hoveredSlideIdx === idx
+                        ? "ring-3 ring-[#D97706] border-[#B45309] scale-[1.01]"
+                        : "border-[#B8A37E] hover:ring-2 hover:ring-[#B45309]"
+                    }`}
                   >
                     <div className="flex items-center justify-between font-skeuo-mono text-[10px] font-bold text-[#4A3523] mb-1.5">
-                      <span className="truncate max-w-[160px]">{art.doc_name}</span>
+                      <span className="truncate max-w-[160px]">
+                        {formatDocDisplayName(art.doc_name)}
+                      </span>
                       <span className="text-[#854D0E]">p.{art.page}</span>
                     </div>
                     <div className="relative border border-[#B8A37E] bg-white">
@@ -875,8 +946,8 @@ export default function WorkbenchPage() {
           <div className="skeuo-folio max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
             <div className="skeuo-leather px-5 py-3 flex items-center justify-between">
               <span className="font-skeuo-mono text-xs font-bold text-[#F3D17A]">
-                {artifacts[modalIndex].doc_name} — Page {artifacts[modalIndex].page} ({modalIndex + 1}
-                /{artifacts.length})
+                {formatDocDisplayName(artifacts[modalIndex].doc_name)} — Page{" "}
+                {artifacts[modalIndex].page} ({modalIndex + 1}/{artifacts.length})
               </span>
               <div className="flex items-center gap-2">
                 <button

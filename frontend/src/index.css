@@ -16,7 +16,7 @@
 .skeuo-wood {
   background-color: #21160F;
   background-image:
-    radial-gradient(circle at 50% 18%, rgba(168, 108, 56, 0.24), transparent 65%),
+    radial-gradient(circle at 50% 14%, rgba(180, 116, 60, 0.25), transparent 65%),
     repeating-linear-gradient(
       90deg,
       rgba(255, 255, 255, 0.015) 0px,
@@ -45,7 +45,7 @@
   pointer-events: none;
 }
 
-/* Hanging Crimson/Saddle Bookmark Ribbon */
+/* Hanging Crimson Bookmark Ribbon */
 .skeuo-ribbon {
   background: linear-gradient(180deg, #7F1D1D 0%, #581111 100%);
   border-left: 1px solid #991B1B;
@@ -57,7 +57,7 @@
 /* Stacked Archival Parchment Sheet with Red Ledger Margin */
 .skeuo-parchment {
   background:
-    linear-gradient(90deg, transparent 26px, rgba(185, 28, 28, 0.16) 26px, rgba(185, 28, 28, 0.16) 27px, transparent 27px),
+    linear-gradient(90deg, transparent 26px, rgba(185, 28, 28, 0.18) 26px, rgba(185, 28, 28, 0.18) 27px, transparent 27px),
     linear-gradient(180deg, #FAF4E6 0%, #F0E4CA 100%);
   border: 1px solid #C6B18B;
   border-radius: 6px;
@@ -134,14 +134,33 @@
   box-shadow: inset 0 2px 4px rgba(43, 29, 18, 0.25);
 }
 
-/* Crimson Wax Seal Badge */
+/* Dynamic Wax Seal Variants */
 .skeuo-wax-seal {
   background: radial-gradient(circle at 35% 30%, #C22525, #7A1616);
   color: #FEF2F2;
   border: 1px solid #450A0A;
-  box-shadow:
-    inset 0 1px 2px rgba(255, 190, 190, 0.45),
-    0 3px 6px rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 1px 2px rgba(255, 190, 190, 0.45), 0 3px 6px rgba(0, 0, 0, 0.45);
+}
+
+.skeuo-seal-emerald {
+  background: radial-gradient(circle at 35% 30%, #15803D, #064E3B);
+  color: #ECFDF5;
+  border: 1px solid #022C22;
+  box-shadow: inset 0 1px 2px rgba(167, 243, 208, 0.4), 0 3px 6px rgba(0, 0, 0, 0.45);
+}
+
+.skeuo-seal-amber {
+  background: radial-gradient(circle at 35% 30%, #D97706, #78350F);
+  color: #FFFBEB;
+  border: 1px solid #451A03;
+  box-shadow: inset 0 1px 2px rgba(253, 230, 138, 0.45), 0 3px 6px rgba(0, 0, 0, 0.45);
+}
+
+.skeuo-seal-slate {
+  background: radial-gradient(circle at 35% 30%, #57534E, #292524);
+  color: #F5F5F4;
+  border: 1px solid #1C1917;
+  box-shadow: inset 0 1px 2px rgba(214, 211, 209, 0.35), 0 3px 6px rgba(0, 0, 0, 0.45);
 }
 
 ::-webkit-scrollbar {

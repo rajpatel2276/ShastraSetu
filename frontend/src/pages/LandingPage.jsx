@@ -9,20 +9,18 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen skeuo-wood flex flex-col justify-between px-4 sm:px-10 pb-8 relative">
-      {/* Top Desk Edge: Brass Corner Bookplate (Left) + Hanging Bookmark Ribbon (Right) — No Generic Navbar */}
+      {/* Top Desk Edge: Brass Corner Bookplate (Left) + Hanging Bookmark Ribbon (Right) */}
       <div className="max-w-6xl w-full mx-auto flex items-start justify-between">
-        {/* Engraved Brass Bookplate */}
         <div className="mt-6 skeuo-brass-btn px-4 py-2.5 flex items-center gap-3 select-none">
           <ShastraCrest className="w-6 h-6 text-[#2B1706]" />
           <div className="leading-tight">
             <div className="font-bold text-sm tracking-[0.14em] uppercase">SHASTRASETU</div>
-            <div className="font-skeuo-mono text-[9px] tracking-widest opacity-80">
-              EVIDENCE LEDGER
+            <div className="font-skeuo-mono text-[9px] tracking-widest opacity-85">
+              SHASTRARTHA ENGINE
             </div>
           </div>
         </div>
 
-        {/* Hanging Crimson Bookmark Ribbon */}
         <div className="flex items-start gap-3">
           {user ? (
             <Link
@@ -52,16 +50,15 @@ export default function LandingPage() {
         </div>
       </div>
 
-      {/* Center Desk Spread: Red-Ruled Manuscript Sheet + Physical Specimen Folio */}
+      {/* Center Desk Spread */}
       <main className="max-w-6xl w-full mx-auto my-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-7 skeuo-parchment pl-10 pr-7 py-8 sm:pl-12 sm:pr-10 sm:py-10 space-y-6 relative">
-          {/* Brass Corner Rivets */}
           <span className="w-2 h-2 rounded-full bg-[#B57E1D] border border-[#5C3A06] absolute top-3 right-3 shadow-xs" />
           <span className="w-2 h-2 rounded-full bg-[#B57E1D] border border-[#5C3A06] absolute bottom-3 right-3 shadow-xs" />
 
           <div className="inline-flex items-center gap-2 skeuo-well px-3.5 py-1 font-skeuo-mono text-xs font-semibold text-[#5C3D1E]">
             <span className="w-2 h-2 rounded-full bg-emerald-700" />
-            <span>Cross-Treatise Verification Engine</span>
+            <span>Pratijna • Purvapaksha • Siddhanta • Nirnaya</span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl font-bold leading-[1.12] text-[#23150B]">
@@ -69,13 +66,13 @@ export default function LandingPage() {
             <span className="bg-[#FDE047]/75 px-1.5 border-b-2 border-[#B45309]">
               highlighted folios
             </span>{" "}
-            & primary sources.
+            & primary texts.
           </h1>
 
           <p className="text-base sm:text-lg text-[#4A3523] leading-relaxed">
-            Lay treatises on your study desk, isolate specific documents, weigh supporting quotes
-            against refuting passages, and inspect yellow-marked manuscript pages—running 100% on
-            local CPU.
+            Lay treatises on your study desk, scope specific documents, weigh supporting{" "}
+            <em>Siddhanta</em> passages against refuting <em>Purvapaksha</em> evidence, and inspect
+            yellow-marked page folios—running 100% on local CPU.
           </p>
 
           <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -102,11 +99,13 @@ export default function LandingPage() {
         <div className="lg:col-span-5">
           <div className="skeuo-folio p-6 space-y-4 relative">
             <div className="flex items-center justify-between border-b border-[#C4AF86] pb-3">
-              <span className="font-skeuo-mono text-xs font-bold uppercase text-[#6B4E31]">
-                SPECIMEN RULING
-              </span>
-              <span className="skeuo-wax-seal px-3 py-1 rounded-full font-skeuo-mono text-[10px] font-bold tracking-wider">
-                VERIFIED
+              <div>
+                <span className="font-skeuo-mono text-xs font-bold uppercase text-[#6B4E31] block">
+                  NIRNAYA • SPECIMEN RULING
+                </span>
+              </div>
+              <span className="skeuo-seal-emerald px-3 py-1 rounded-full font-skeuo-mono text-[10px] font-bold tracking-wider">
+                SIDDHA • VERIFIED
               </span>
             </div>
 
@@ -118,19 +117,19 @@ export default function LandingPage() {
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-[#FAF4E6] border border-[#C8B48E] rounded p-3.5 shadow-xs">
                 <div className="flex items-center gap-1.5 font-bold text-xs text-emerald-900 mb-1">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-700" /> AFFIRMATIVE
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700" /> SIDDHANTA
                 </div>
                 <p className="font-skeuo-mono text-[11px] text-[#4A3523]">
-                  Exact page & quote matched via Hybrid RRF.
+                  Affirmative quote matched via Hybrid RRF.
                 </p>
               </div>
 
               <div className="bg-[#FAF4E6] border border-[#C8B48E] rounded p-3.5 shadow-xs">
                 <div className="flex items-center gap-1.5 font-bold text-xs text-rose-900 mb-1">
-                  <XCircle className="w-4 h-4 text-rose-700" /> REBUTTAL
+                  <XCircle className="w-4 h-4 text-rose-700" /> PURVAPAKSHA
                 </div>
                 <p className="font-skeuo-mono text-[11px] text-[#4A3523]">
-                  Cross-examined across scoped treatises.
+                  Counter-claims audited across scoped texts.
                 </p>
               </div>
             </div>
