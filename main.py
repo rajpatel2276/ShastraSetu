@@ -114,30 +114,78 @@ def _generate_otp() -> str:
 
 
 def _send_otp_email(to_email: str, full_name: str, otp_code: str, purpose: str = "Email Verification") -> bool:
-    """Sends a real email if SMTP_* env vars are configured; otherwise prints OTP to console for local dev."""
+    """Sends an authentic HTML + plain-text ShastraSetu OTP email when SMTP_* is configured."""
     smtp_host = os.getenv("SMTP_HOST", "").strip()
     smtp_port = int(os.getenv("SMTP_PORT", "587"))
     smtp_user = os.getenv("SMTP_USER", "").strip()
     smtp_pass = os.getenv("SMTP_PASS", "").strip()
-    smtp_from = os.getenv("SMTP_FROM", smtp_user or "noreply@shastrasetu.local").strip()
+    smtp_from = os.getenv("SMTP_FROM", f"ShastraSetu Desk <{smtp_user}>" if smtp_user else "noreply@shastrasetu.local").strip()
 
     print(f"🔐 [AUTH OTP] {purpose} code for {to_email}: {otp_code} (expires in 15 min)")
 
     if not smtp_host or not smtp_user or not smtp_pass:
         return False
 
+    plain_body = (
+        f"Namaste {full_name},\n\n"
+        f"Your ShastraSetu {purpose.lower()} code is: {otp_code}\n\n"
+        f"This code remains valid for 15 minutes. If you did not initiate this request, you may safely ignore this message.\n\n"
+        f"— ShastraSetu Cross-Treatise Verification Engine"
+    )
+
+    html_body = f"""\
+    <!DOCTYPE html>
+    <html>
+    <body style="margin:0;padding:24px;background-color:#21160F;font-family:Georgia,'Times New Roman',serif;color:#23150B;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background-color:#FAF4E6;border:2px solid #B57E1D;border-radius:8px;overflow:hidden;">
+        <tr>
+          <td style="background-color:#3B2415;padding:18px 24px;border-bottom:2px solid #B57E1D;">
+            <div style="font-size:18px;font-weight:bold;letter-spacing:2px;color:#F4D483;">SHASTRASETU</div>
+            <div style="font-family:monospace;font-size:11px;letter-spacing:1.5px;color:#D6BE96;margin-top:2px;">
+              CROSS-TREATISE VERIFICATION LEDGER
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:26px 24px;">
+            <p style="margin:0 0 14px 0;font-size:15px;">Namaste <strong>{full_name}</strong>,</p>
+            <p style="margin:0 0 18px 0;font-size:14px;line-height:1.6;color:#4A3523;">
+              Use the one-time seal below to complete your <strong>{purpose}</strong> on the ShastraSetu Study Desk:
+            </p>
+            <div style="background-color:#E8DEC8;border:1px solid #A48F6B;border-radius:6px;padding:16px;text-align:center;margin:20px 0;">
+              <span style="font-family:'Courier New',monospace;font-size:28px;font-weight:bold;letter-spacing:8px;color:#7A1616;">
+                {otp_code}
+              </span>
+            </div>
+            <p style="margin:0;font-size:12px;line-height:1.5;color:#6B4E31;">
+              This code expires in <strong>15 minutes</strong>. Never share this code with anyone.
+              If you did not request this, no action is required.
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td style="background-color:#EFE3C8;padding:12px 24px;border-top:1px solid #C6B18B;font-family:monospace;font-size:11px;color:#6B4E31;">
+            ShastraSetu • Kautilya Arthashastra & Nyaya Sutras Dialectic Engine
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+    """
+
     try:
         msg = EmailMessage()
-        msg["Subject"] = f"ShastraSetu {purpose} Code: {otp_code}"
+        msg["Subject"] = f"[{otp_code}] ShastraSetu {purpose}"
         msg["From"] = smtp_from
         msg["To"] = to_email
-        msg.set_content(
-            f"Namaste {full_name},\n\n"
-            f"Your ShastraSetu {purpose.lower()} code is: {otp_code}\n\n"
-            f"This code expires in 15 minutes. If you did not request this, please ignore this email.\n"
-        )
+        msg["Reply-To"] = smtp_user
+        msg.set_content(plain_body)
+        msg.add_alternative(html_body, subtype="html")
+
         with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
+            server.ehlo()
             server.starttls()
+            server.ehlo()
             server.login(smtp_user, smtp_pass)
             server.send_message(msg)
         return True
