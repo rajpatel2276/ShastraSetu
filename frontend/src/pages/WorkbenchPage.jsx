@@ -88,7 +88,7 @@ function CitationText({ text, artifactLookup, onOpenSlide, onHoverSlide }) {
 }
 
 export default function WorkbenchPage() {
-  const { user, logout } = useAuth();
+  const { user, logout, authFetch } = useAuth();
 
   // Document & Scope State
   const [allDocs, setAllDocs] = useState([]);
@@ -119,7 +119,7 @@ export default function WorkbenchPage() {
 
   const loadDocuments = async (autoSelectNew = true) => {
     try {
-      const res = await fetch("/documents");
+      const res = await authFetch("/documents");
       const data = await res.json();
       const docs = data.documents || [];
       setAllDocs((prevDocs) => {
@@ -162,7 +162,7 @@ export default function WorkbenchPage() {
     if (pollTimerRef.current) clearInterval(pollTimerRef.current);
     pollTimerRef.current = setInterval(async () => {
       try {
-        const res = await fetch("/ingestion_status");
+        const res = await authFetch("/ingestion_status");
         const data = await res.json();
         const task = (data.tasks || {})[safeFilename];
         if (!task) return;
@@ -197,7 +197,7 @@ export default function WorkbenchPage() {
     formData.append("file", file);
 
     try {
-      const res = await fetch("/upload_pdf", { method: "POST", body: formData });
+      const res = await authFetch("/upload_pdf", { method: "POST", body: formData });
       const data = await res.json();
       if (!res.ok) {
         setUploadStatus({ type: "error", text: data.detail || "Upload failed" });
@@ -219,7 +219,7 @@ export default function WorkbenchPage() {
 
   const handleDeleteDocument = async (docName) => {
     try {
-      const res = await fetch(`/documents/${encodeURIComponent(docName)}`, { method: "DELETE" });
+      const res = await authFetch(`/documents/${encodeURIComponent(docName)}`, { method: "DELETE" });
       if (res.ok) {
         setSelectedDocs((prev) => {
           const next = new Set(prev);
@@ -345,7 +345,7 @@ export default function WorkbenchPage() {
     let accumulated = "";
 
     try {
-      const response = await fetch("/evaluate_claim", {
+      const response = await authFetch("/evaluate_claim", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -415,7 +415,7 @@ export default function WorkbenchPage() {
             };
             setLastEvaluation(evalSnapshot);
 
-            fetch("/generate_artifact", {
+            authFetch("/generate_artifact", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ full_text: finalFullText, metadata: data.metadata })

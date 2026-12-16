@@ -17,4 +17,4 @@ temp_*.pdf
 # OS / Editor Artifacts
 .DS_Store
 .vscode/
-.idea/
+.idea/data/users.db
