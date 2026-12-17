@@ -26,7 +26,7 @@ import requests
 
 from agent import app as debate_graph, generate_highlighted_citation
 from ingest import ingest_pdf
-from retrieve import client, collection_name
+from retrieve import client, collection_name, list_accessible_doc_paths
 
 load_dotenv()
 app = FastAPI(title="ShastraSetu Engine")
@@ -41,7 +41,11 @@ app.add_middleware(
 
 os.makedirs("data/images", exist_ok=True)
 os.makedirs("data/figures", exist_ok=True)
-os.makedirs("data/pdfs", exist_ok=True)
+os.makedirs("data/pdfs/shared", exist_ok=True)
+if not client.collection_exists(collection_name) and os.path.exists("data/pdfs/shared"):
+    for _shared_pdf in sorted(os.listdir("data/pdfs/shared")):
+        if _shared_pdf.endswith(".pdf"):
+            ingest_pdf(os.path.join("data/pdfs/shared", _shared_pdf), original_filename=_shared_pdf, owner_id="shared")
 app.mount("/data", StaticFiles(directory="data"), name="data")
 
 FRONTEND_DIST = os.path.join("frontend", "dist")
@@ -570,6 +574,7 @@ async def evaluate_claim(
         "allow_web_search": request.allow_web_search,
         "history": request.history,
         "allowed_docs": request.allowed_docs,
+        "owner_id": str(current_user["id"]),
         "text_context": [],
         "web_context": [],
         "retrieved_metadata": [],
@@ -745,29 +750,35 @@ async def generate_artifact(
 
 
 @app.get("/documents")
-async def list_documents():
-    pdf_dir = "data/pdfs"
-    if not os.path.exists(pdf_dir):
-        return {"documents": []}
-
-    files = [f for f in os.listdir(pdf_dir) if f.endswith(".pdf")]
-    return {"documents": files}
+async def list_documents(authorization: Optional[str] = Header(default=None)):
+    user = _get_current_user(authorization)
+    owner_id = str(user["id"]) if user else None
+    paths = list_accessible_doc_paths(owner_id=owner_id)
+    return {"documents": [os.path.basename(p) for p in paths]}
 
 
-def _run_background_ingestion(temp_path: str, original_filename: str, safe_filename: str):
+def _run_background_ingestion(
+    temp_path: str,
+    original_filename: str,
+    safe_filename: str,
+    owner_id: str,
+    task_key: str,
+):
     try:
-        vectors_created = ingest_pdf(temp_path, original_filename=original_filename)
-        INGESTION_TASKS[safe_filename] = {
+        vectors_created = ingest_pdf(temp_path, original_filename=original_filename, owner_id=owner_id)
+        INGESTION_TASKS[task_key] = {
             "status": "complete",
             "filename": original_filename,
             "vectors": vectors_created,
+            "owner_id": owner_id,
         }
     except Exception as e:
         logging.error(f"Background Ingestion Error ({original_filename}): {str(e)}")
-        INGESTION_TASKS[safe_filename] = {
+        INGESTION_TASKS[task_key] = {
             "status": "error",
             "filename": original_filename,
             "error": str(e),
+            "owner_id": owner_id,
         }
     finally:
         if os.path.exists(temp_path):
@@ -786,24 +797,29 @@ async def upload_pdf(
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
+    owner_id = str(current_user["id"])
     safe_filename = os.path.basename(file.filename).replace(" ", "_")
-    temp_path = f"temp_{int(time.time())}_{safe_filename}"
+    task_key = f"{owner_id}:{safe_filename}"
+    temp_path = f"temp_{owner_id}_{int(time.time())}_{safe_filename}"
 
     try:
         with open(temp_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
 
-        INGESTION_TASKS[safe_filename] = {
+        INGESTION_TASKS[task_key] = {
             "status": "processing",
             "filename": file.filename,
             "vectors": 0,
+            "owner_id": owner_id,
         }
-        background_tasks.add_task(_run_background_ingestion, temp_path, file.filename, safe_filename)
+        background_tasks.add_task(
+            _run_background_ingestion, temp_path, file.filename, safe_filename, owner_id, task_key
+        )
         return {
             "status": "processing",
             "filename": file.filename,
             "safe_filename": safe_filename,
-            "message": "PDF uploaded. Background ONNX embedding started.",
+            "message": "PDF uploaded to your private workspace. Background ONNX embedding started.",
         }
     except Exception as e:
         if os.path.exists(temp_path):
@@ -813,8 +829,17 @@ async def upload_pdf(
 
 
 @app.get("/ingestion_status")
-async def ingestion_status():
-    return {"tasks": INGESTION_TASKS}
+async def ingestion_status(authorization: Optional[str] = Header(default=None)):
+    user = _get_current_user(authorization)
+    if not user:
+        return {"tasks": {}}
+    owner_prefix = f"{user['id']}:"
+    user_tasks = {
+        k[len(owner_prefix):]: v
+        for k, v in INGESTION_TASKS.items()
+        if k.startswith(owner_prefix)
+    }
+    return {"tasks": user_tasks}
 
 
 @app.delete("/documents/{filename}")
@@ -822,14 +847,21 @@ async def delete_document(
     filename: str,
     current_user: dict = Depends(require_auth),
 ):
+    owner_id = str(current_user["id"])
     safe_name = os.path.basename(filename)
-    file_path = os.path.join("data/pdfs", safe_name)
+    user_file_path = os.path.join(f"data/pdfs/user_{owner_id}", safe_name)
+    shared_file_path = os.path.join("data/pdfs/shared", safe_name)
 
-    if not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail="File not found.")
+    if not os.path.exists(user_file_path):
+        if os.path.exists(shared_file_path):
+            raise HTTPException(
+                status_code=403,
+                detail="Built-in shared classical treatises cannot be deleted.",
+            )
+        raise HTTPException(status_code=404, detail="File not found in your workspace.")
 
     try:
-        os.remove(file_path)
+        os.remove(user_file_path)
         client.delete(
             collection_name=collection_name,
             points_selector=models.FilterSelector(
@@ -837,14 +869,18 @@ async def delete_document(
                     must=[
                         models.FieldCondition(
                             key="source_file",
-                            match=models.MatchValue(value=file_path),
-                        )
+                            match=models.MatchValue(value=user_file_path),
+                        ),
+                        models.FieldCondition(
+                            key="owner_id",
+                            match=models.MatchValue(value=owner_id),
+                        ),
                     ]
                 )
             ),
         )
 
-        stem = os.path.splitext(safe_name)[0]
+        stem = f"u{owner_id}_{os.path.splitext(safe_name)[0]}"
         if os.path.exists("data/figures"):
             for fig_file in os.listdir("data/figures"):
                 if fig_file.startswith(f"{stem}_p") and fig_file.endswith(".png"):
@@ -853,8 +889,8 @@ async def delete_document(
                     except OSError:
                         pass
 
-        INGESTION_TASKS.pop(safe_name, None)
-        print(f"🗑️ Successfully deleted {safe_name} and purged its vectors & figures.")
+        INGESTION_TASKS.pop(f"{owner_id}:{safe_name}", None)
+        print(f"🗑️ User {owner_id} deleted {safe_name} and purged its private vectors & figures.")
         return {"status": "success", "message": f"Deleted {safe_name}"}
     except Exception as e:
         print(f"⚠️ Delete Error: {str(e)}")

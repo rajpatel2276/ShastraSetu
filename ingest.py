@@ -8,7 +8,6 @@ import pymupdf
 from PIL import Image
 from qdrant_client.models import Distance, VectorParams, PointStruct
 
-# Share Qdrant client and ONNX CPU encoders from retrieve.py (0 GPU VRAM overhead)
 from retrieve import client, collection_name, embed_query, embed_image, vision_ort_session
 
 
@@ -37,29 +36,17 @@ def semantic_chunk_text(text: str, max_chars: int = 800) -> list[str]:
     return chunks
 
 
-def manage_pdf_storage(upload_dir: str = "data/pdfs", max_files: int = 5):
-    """Enforces a strict FIFO limit on stored PDFs to prevent system bloat."""
-    os.makedirs(upload_dir, exist_ok=True)
-    files = [os.path.join(upload_dir, f) for f in os.listdir(upload_dir) if f.endswith('.pdf')]
-
-    if len(files) >= max_files:
-        files.sort(key=os.path.getmtime)
-        files_to_delete = files[:len(files) - max_files + 1]
-
-        for old_file in files_to_delete:
-            try:
-                os.remove(old_file)
-                print(f"🗑️ Storage Manager: Purged old PDF to prevent bloat -> {old_file}")
-            except Exception as e:
-                print(f"⚠️ Failed to delete old file {old_file}: {e}")
-
-
-def _extract_and_embed_pdf(permanent_pdf_path: str, original_filename: str) -> list[PointStruct]:
-    """Extracts semantic text chunks plus both raster and vector-drawn PDF figures."""
+def _extract_and_embed_pdf(
+    permanent_pdf_path: str,
+    original_filename: str,
+    owner_id: str = "shared",
+) -> list[PointStruct]:
+    """Extracts semantic text chunks plus raster and vector-drawn PDF figures tagged with owner_id."""
     doc = pymupdf.open(permanent_pdf_path)
     points = []
     seen_xrefs = set()
-    safe_stem = os.path.splitext(os.path.basename(permanent_pdf_path))[0]
+    owner_tag = str(owner_id)
+    safe_stem = f"u{owner_tag}_{os.path.splitext(os.path.basename(permanent_pdf_path))[0]}"
 
     if vision_ort_session is not None:
         os.makedirs("data/figures", exist_ok=True)
@@ -81,8 +68,9 @@ def _extract_and_embed_pdf(permanent_pdf_path: str, original_filename: str) -> l
                             "type": "text",
                             "content": chunk,
                             "page": page_num + 1,
-                            "source_file": permanent_pdf_path
-                        }
+                            "source_file": permanent_pdf_path,
+                            "owner_id": owner_tag,
+                        },
                     )
                 )
 
@@ -91,7 +79,6 @@ def _extract_and_embed_pdf(permanent_pdf_path: str, original_filename: str) -> l
             page_snippet = re.sub(r'\s+', ' ', text).strip()[:400]
             page_figures_added = 0
 
-            # 2A. Raster XObject bitmaps
             for img_idx, img_info in enumerate(page.get_images(full=True)):
                 xref = img_info[0]
                 if xref in seen_xrefs:
@@ -119,24 +106,28 @@ def _extract_and_embed_pdf(permanent_pdf_path: str, original_filename: str) -> l
                                 "image_path": fig_path,
                                 "content": f"[Figure on Page {page_num + 1} of {original_filename}] Context: {page_snippet}",
                                 "page": page_num + 1,
-                                "source_file": permanent_pdf_path
-                            }
+                                "source_file": permanent_pdf_path,
+                                "owner_id": owner_tag,
+                            },
                         )
                     )
                     page_figures_added += 1
                 except Exception as e:
                     print(f"⚠️ Skipping raster figure xref={xref} on page {page_num + 1}: {e}")
 
-            # 2B. Vector-drawn Figures (standard in arXiv / LaTeX papers)
             fig_captions = re.findall(r'((?:Figure|Fig\.)\s*\d+[:.].{0,220})', re.sub(r'\s+', ' ', text))
             if page_figures_added == 0 and fig_captions:
                 try:
                     caption_text = fig_captions[0].strip()
-                    # Crop above the caption where the vector plot/diagram sits (or full page if caption is near top)
                     cap_rects = page.search_for(caption_text[:35])
                     clip_rect = page.rect
                     if cap_rects and cap_rects[0].y0 > 180:
-                        clip_rect = pymupdf.Rect(36, 36, page.rect.width - 36, min(page.rect.height - 36, cap_rects[0].y1 + 20))
+                        clip_rect = pymupdf.Rect(
+                            36,
+                            36,
+                            page.rect.width - 36,
+                            min(page.rect.height - 36, cap_rects[0].y1 + 20),
+                        )
 
                     pix = page.get_pixmap(matrix=pymupdf.Matrix(1.5, 1.5), clip=clip_rect)
                     pil_img = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGB")
@@ -154,8 +145,9 @@ def _extract_and_embed_pdf(permanent_pdf_path: str, original_filename: str) -> l
                                 "image_path": fig_path,
                                 "content": f"[Figure on Page {page_num + 1} of {original_filename}] {caption_text}",
                                 "page": page_num + 1,
-                                "source_file": permanent_pdf_path
-                            }
+                                "source_file": permanent_pdf_path,
+                                "owner_id": owner_tag,
+                            },
                         )
                     )
                 except Exception as e:
@@ -165,19 +157,26 @@ def _extract_and_embed_pdf(permanent_pdf_path: str, original_filename: str) -> l
     return points
 
 
-def ingest_pdf(pdf_path: str, original_filename: str = "document.pdf") -> int:
-    print(f"Processing Uploaded PDF: {original_filename}")
+def ingest_pdf(
+    pdf_path: str,
+    original_filename: str = "document.pdf",
+    owner_id: str = "shared",
+) -> int:
+    owner_tag = str(owner_id)
+    target_dir = "data/pdfs/shared" if owner_tag == "shared" else f"data/pdfs/user_{owner_tag}"
+    os.makedirs(target_dir, exist_ok=True)
+
+    safe_filename = os.path.basename(original_filename).replace(" ", "_")
+    permanent_pdf_path = os.path.join(target_dir, safe_filename)
+
+    print(f"Processing PDF [{owner_tag}]: {original_filename} -> {permanent_pdf_path}")
     start_time = time.time()
 
-    os.makedirs("data/pdfs", exist_ok=True)
-    safe_filename = original_filename.replace(' ', '_')
-    permanent_pdf_path = os.path.join("data/pdfs", safe_filename)
-
-    if os.path.exists(permanent_pdf_path):
-        print(f"⚠️ File '{original_filename}' already exists in the knowledge base. Skipping duplicate ingestion.")
-        return 0
-
-    shutil.copy(pdf_path, permanent_pdf_path)
+    if os.path.abspath(pdf_path) != os.path.abspath(permanent_pdf_path):
+        if os.path.exists(permanent_pdf_path):
+            print(f"⚠️ File '{original_filename}' already exists for owner '{owner_tag}'. Skipping duplicate.")
+            return 0
+        shutil.copy(pdf_path, permanent_pdf_path)
 
     if not client.collection_exists(collection_name):
         client.create_collection(
@@ -185,11 +184,14 @@ def ingest_pdf(pdf_path: str, original_filename: str = "document.pdf") -> int:
             vectors_config=VectorParams(size=512, distance=Distance.COSINE),
         )
 
-    points = _extract_and_embed_pdf(permanent_pdf_path, original_filename)
+    points = _extract_and_embed_pdf(permanent_pdf_path, original_filename, owner_id=owner_tag)
 
     if points:
         client.upsert(collection_name=collection_name, points=points)
 
     end_time = time.time()
-    print(f"✅ Multimodal Ingestion Complete: {len(points)} vectors embedded for {original_filename} in {end_time - start_time:.2f} seconds.")
+    print(
+        f"✅ Multimodal Ingestion Complete [{owner_tag}]: {len(points)} vectors embedded "
+        f"for {original_filename} in {end_time - start_time:.2f} seconds."
+    )
     return len(points)

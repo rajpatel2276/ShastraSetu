@@ -45,7 +45,7 @@ def _get_content(point) -> str:
 
 
 def _bm25_rank_points(query: str, points: list, k1: float = 1.5, b: float = 0.75) -> list:
-    """Zero-dependency BM25Okapi scorer scanning full 800-char chunks (bypasses CLIP's 77-token limit)."""
+    """Zero-dependency BM25Okapi scorer scanning full 800-char chunks."""
     if not points:
         return []
 
@@ -113,9 +113,8 @@ def embed_query(text: str) -> list[float]:
     onnx_inputs = processor(text=text, return_tensors="np", padding=True, truncation=True)
     ort_inputs = {
         "input_ids": onnx_inputs["input_ids"],
-        "attention_mask": onnx_inputs["attention_mask"]
+        "attention_mask": onnx_inputs["attention_mask"],
     }
-
     onnx_vector = ort_session.run(None, ort_inputs)[0]
     vector = [float(x) for x in onnx_vector.flatten().tolist()]
     return vector[:512]
@@ -133,94 +132,96 @@ def embed_image(image: Image.Image) -> list[float]:
     return vector[:512]
 
 
-def _build_filter(doc_path: str | None = None, item_type: str | None = None) -> Filter | None:
-    conditions = []
+def _build_filter(
+    doc_path: str | None = None,
+    item_type: str | None = None,
+    owner_id: str | None = None,
+) -> Filter | None:
+    must_conditions = []
     if doc_path:
-        conditions.append(FieldCondition(key="source_file", match=MatchValue(value=doc_path)))
+        must_conditions.append(FieldCondition(key="source_file", match=MatchValue(value=doc_path)))
     if item_type:
-        conditions.append(FieldCondition(key="type", match=MatchValue(value=item_type)))
-    return Filter(must=conditions) if conditions else None
+        must_conditions.append(FieldCondition(key="type", match=MatchValue(value=item_type)))
+
+    owner_should = [FieldCondition(key="owner_id", match=MatchValue(value="shared"))]
+    if owner_id is not None and str(owner_id) != "shared":
+        owner_should.append(FieldCondition(key="owner_id", match=MatchValue(value=str(owner_id))))
+    must_conditions.append(Filter(should=owner_should))
+
+    return Filter(must=must_conditions)
+
+
+def list_accessible_doc_paths(owner_id: str | None = None) -> list[str]:
+    """Returns full file paths from data/pdfs/shared plus data/pdfs/user_<owner_id>."""
+    paths_by_name: dict[str, str] = {}
+
+    shared_dir = "data/pdfs/shared"
+    if os.path.exists(shared_dir):
+        for f in sorted(os.listdir(shared_dir)):
+            if f.endswith(".pdf"):
+                paths_by_name[f] = os.path.join(shared_dir, f)
+
+    if owner_id is not None and str(owner_id) != "shared":
+        user_dir = f"data/pdfs/user_{owner_id}"
+        if os.path.exists(user_dir):
+            for f in sorted(os.listdir(user_dir)):
+                if f.endswith(".pdf"):
+                    paths_by_name[f] = os.path.join(user_dir, f)
+
+    return list(paths_by_name.values())
 
 
 def search_evidence(
     query: str,
     limit_per_doc: int = 5,
     item_type: str | None = None,
-    allowed_docs: list[str] | None = None
+    allowed_docs: list[str] | None = None,
+    owner_id: str | None = None,
 ):
-    """Three-Stage Multimodal Hybrid RAG with optional per-document scope filtering."""
+    """Three-Stage Multimodal Hybrid RAG with per-user & per-document scope isolation."""
     if not client.collection_exists(collection_name):
         return []
 
-    # If caller explicitly passed an empty list [], user unchecked all documents
     if allowed_docs is not None and len(allowed_docs) == 0:
         return []
 
     query_vector = embed_query(query)
     candidate_limit = max(limit_per_doc * 3, 15)
 
-    pdf_dir = "data/pdfs"
-    active_docs = []
-    if os.path.exists(pdf_dir):
-        all_files = [f for f in os.listdir(pdf_dir) if f.endswith(".pdf")]
-        if allowed_docs is not None:
-            allowed_set = {os.path.basename(d) for d in allowed_docs}
-            all_files = [f for f in all_files if f in allowed_set]
-        active_docs = [os.path.join(pdf_dir, f) for f in all_files]
+    active_docs = list_accessible_doc_paths(owner_id=owner_id)
+    if allowed_docs is not None:
+        allowed_set = {os.path.basename(d) for d in allowed_docs}
+        active_docs = [p for p in active_docs if os.path.basename(p) in allowed_set]
 
-    if allowed_docs is not None and not active_docs:
+    if not active_docs:
         return []
 
     fused_candidates = []
 
-    if not active_docs:
-        base_filter = _build_filter(item_type=item_type)
-        dense_res = client.query_points(
+    for doc_path in active_docs:
+        doc_filter = _build_filter(doc_path=doc_path, item_type=item_type, owner_id=owner_id)
+
+        dense_pts = client.query_points(
             collection_name=collection_name,
             query=query_vector,
             limit=candidate_limit,
             with_payload=True,
-            query_filter=base_filter
+            query_filter=doc_filter,
         ).points
-        all_records, _ = client.scroll(
+
+        doc_records, _ = client.scroll(
             collection_name=collection_name,
-            scroll_filter=base_filter,
+            scroll_filter=doc_filter,
             limit=500,
             with_payload=True,
-            with_vectors=False
+            with_vectors=False,
         )
-        lexical_res = _bm25_rank_points(query, all_records)[:candidate_limit]
-        fused_candidates = _rrf_fuse(dense_res, lexical_res)[:candidate_limit]
-    else:
-        for doc_path in active_docs:
-            doc_filter = _build_filter(doc_path=doc_path, item_type=item_type)
-
-            # 1A. Dense ONNX CLIP search (matches both text chunks and embedded PDF figures)
-            dense_pts = client.query_points(
-                collection_name=collection_name,
-                query=query_vector,
-                limit=candidate_limit,
-                with_payload=True,
-                query_filter=doc_filter
-            ).points
-
-            # 1B. Full-chunk BM25 lexical search over all chunks & figure captions in this PDF
-            doc_records, _ = client.scroll(
-                collection_name=collection_name,
-                scroll_filter=doc_filter,
-                limit=500,
-                with_payload=True,
-                with_vectors=False
-            )
-            lexical_pts = _bm25_rank_points(query, doc_records)[:candidate_limit]
-
-            # 1C. Fuse both ranked lists per document before cross-encoder scoring
-            fused_candidates.extend(_rrf_fuse(dense_pts, lexical_pts)[:candidate_limit])
+        lexical_pts = _bm25_rank_points(query, doc_records)[:candidate_limit]
+        fused_candidates.extend(_rrf_fuse(dense_pts, lexical_pts)[:candidate_limit])
 
     if not fused_candidates:
         return []
 
-    # Deduplicate across documents
     seen_texts = set()
     unique_points = []
     for point in fused_candidates:
@@ -232,7 +233,6 @@ def search_evidence(
     if not unique_points:
         return []
 
-    # Stage 2: Logical Cross-Encoder Reranking against full payload["content"]
     pairs = [[query, _get_content(point)] for point in unique_points]
     scores = reranker.predict(pairs)
 
@@ -248,11 +248,11 @@ def search_evidence(
     if not scored_points:
         return []
 
-    if not active_docs:
-        scored_points.sort(key=lambda x: x[0], reverse=True)
-        return [point for _, point in scored_points[:limit_per_doc]]
-
-    per_doc_cap = 4 if len(active_docs) == 1 else (3 if len(active_docs) == 2 else max(2, limit_per_doc // len(active_docs)))
+    per_doc_cap = (
+        4
+        if len(active_docs) == 1
+        else (3 if len(active_docs) == 2 else max(2, limit_per_doc // len(active_docs)))
+    )
     balanced_scored = []
     for doc_path in active_docs:
         doc_items = [

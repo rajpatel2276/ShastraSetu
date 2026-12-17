@@ -78,6 +78,7 @@ class AgentState(TypedDict):
     allow_web_search: bool
     history: List[dict]
     allowed_docs: Optional[List[str]]
+    owner_id: Optional[str]
     text_context: List[str]
     web_context: List[str]
     retrieved_metadata: List[dict]
@@ -187,9 +188,10 @@ def generate_highlighted_citation(text_chunk, page_num, output_filename, source_
 def retrieve_node(state: AgentState):
     """Retrieves top text chunks and matching embedded figures across scoped documents in Qdrant."""
     allowed_docs = state.get("allowed_docs")
+    owner_id = state.get("owner_id")
     retrieval_query = _build_retrieval_query(state["claim"], state.get("history", []))
-    text_hits = search_evidence(retrieval_query, limit_per_doc=5, item_type="text", allowed_docs=allowed_docs)
-    image_hits = search_evidence(retrieval_query, limit_per_doc=2, item_type="image", allowed_docs=allowed_docs)[:2]
+    text_hits = search_evidence(retrieval_query, limit_per_doc=5, item_type="text", allowed_docs=allowed_docs, owner_id=owner_id)
+    image_hits = search_evidence(retrieval_query, limit_per_doc=2, item_type="image", allowed_docs=allowed_docs, owner_id=owner_id)[:2]
 
     texts = []
     metadata = []
@@ -314,6 +316,7 @@ def generate_verdict_node(state: AgentState):
     attached_images = state.get("image_context", [])
     history_section = _format_debate_history(state.get("history", []))
     allowed_docs = state.get("allowed_docs")
+    owner_id = state.get("owner_id")
 
     if not doc_context.strip():
         doc_context = "No relevant evidence found in the selected PDF documents."
