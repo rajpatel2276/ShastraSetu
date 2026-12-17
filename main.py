@@ -178,11 +178,17 @@ def _send_otp_email(to_email: str, full_name: str, otp_code: str, purpose: str =
     """
 
     try:
+        from email.utils import formatdate, make_msgid
         msg = EmailMessage()
-        msg["Subject"] = f"[{otp_code}] ShastraSetu {purpose}"
-        msg["From"] = smtp_from
+        if "reset" in purpose.lower():
+            msg["Subject"] = "Reset your ShastraSetu password"
+        else:
+            msg["Subject"] = f"Your ShastraSetu verification code: {otp_code}"
+        msg["From"] = smtp_from if "<" in smtp_from else f"ShastraSetu <{smtp_user}>"
         msg["To"] = to_email
         msg["Reply-To"] = smtp_user
+        msg["Date"] = formatdate(localtime=True)
+        msg["Message-ID"] = make_msgid(domain="shastrasetu.local")
         msg.set_content(plain_body)
         msg.add_alternative(html_body, subtype="html")
 
