@@ -84,7 +84,7 @@ def _bm25_rank_points(query: str, points: list, k1: float = 1.5, b: float = 0.75
     return [point for _, point in scored]
 
 
-def _rrf_fuse(dense_points: list, lexical_points: list, k: int = 60) -> list:
+def _rrf_fuse(dense_points: list, lexical_points: list, k: int = 20) -> list:
     """Reciprocal Rank Fusion merging semantic CLIP ranks with full-chunk BM25 lexical ranks."""
     rrf_scores = {}
     point_map = {}
@@ -186,7 +186,7 @@ def search_evidence(
         return []
 
     query_vector = embed_query(query)
-    candidate_limit = max(limit_per_doc * 3, 15)
+    candidate_limit = max(limit_per_doc * 6, 30)
 
     active_docs = list_accessible_doc_paths(owner_id=owner_id)
     if allowed_docs is not None:
@@ -209,13 +209,20 @@ def search_evidence(
             query_filter=doc_filter,
         ).points
 
-        doc_records, _ = client.scroll(
-            collection_name=collection_name,
-            scroll_filter=doc_filter,
-            limit=500,
-            with_payload=True,
-            with_vectors=False,
-        )
+        doc_records = []
+        offset = None
+        while True:
+            batch, offset = client.scroll(
+                collection_name=collection_name,
+                scroll_filter=doc_filter,
+                limit=500,
+                offset=offset,
+                with_payload=True,
+                with_vectors=False,
+            )
+            doc_records.extend(batch)
+            if offset is None:
+                break
         lexical_pts = _bm25_rank_points(query, doc_records)[:candidate_limit]
         fused_candidates.extend(_rrf_fuse(dense_pts, lexical_pts)[:candidate_limit])
 
@@ -236,7 +243,7 @@ def search_evidence(
     pairs = [[query, _get_content(point)] for point in unique_points]
     scores = reranker.predict(pairs)
 
-    min_score = -10.2 if item_type == "image" else -9.5
+    min_score = -10.0 if item_type == "image" else -8.5
     scored_points = []
     for score, point in zip(scores, unique_points):
         f_score = float(score)

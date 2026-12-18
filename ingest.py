@@ -11,27 +11,40 @@ from qdrant_client.models import Distance, VectorParams, PointStruct
 from retrieve import client, collection_name, embed_query, embed_image, vision_ort_session
 
 
-def semantic_chunk_text(text: str, max_chars: int = 800) -> list[str]:
-    """First-principles semantic chunking respecting sentence boundaries."""
+def semantic_chunk_text(text: str, max_chars: int = 800, overlap_chars: int = 120) -> list[str]:
+    """Sentence-aware semantic chunking with trailing overlap to preserve cross-boundary facts."""
     text = re.sub(r'(?<!\n)\n(?!\n)', ' ', text)
-    sentences = re.split(r'(?<=[.!?])\s+', text)
+    sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', text) if s.strip()]
 
     chunks = []
-    current_chunk = ""
+    current_sentences: list[str] = []
+    current_len = 0
 
     for sentence in sentences:
-        sentence = sentence.strip()
-        if not sentence:
-            continue
-        if len(current_chunk) + len(sentence) + 1 <= max_chars:
-            current_chunk += (" " + sentence) if current_chunk else sentence
+        add_len = len(sentence) + (1 if current_sentences else 0)
+        if current_len + add_len <= max_chars:
+            current_sentences.append(sentence)
+            current_len += add_len
         else:
-            if current_chunk:
-                chunks.append(current_chunk)
-            current_chunk = sentence
+            if current_sentences:
+                chunks.append(" ".join(current_sentences))
+                # Carry trailing sentences up to overlap_chars into the next chunk
+                overlap: list[str] = []
+                overlap_len = 0
+                for prev_s in reversed(current_sentences):
+                    if overlap_len + len(prev_s) <= overlap_chars or not overlap:
+                        overlap.insert(0, prev_s)
+                        overlap_len += len(prev_s) + 1
+                    else:
+                        break
+                current_sentences = overlap + [sentence]
+                current_len = sum(len(s) for s in current_sentences) + len(current_sentences) - 1
+            else:
+                current_sentences = [sentence]
+                current_len = len(sentence)
 
-    if current_chunk:
-        chunks.append(current_chunk)
+    if current_sentences:
+        chunks.append(" ".join(current_sentences))
 
     return chunks
 
